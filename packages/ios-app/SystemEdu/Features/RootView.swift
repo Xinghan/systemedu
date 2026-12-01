@@ -177,6 +177,8 @@ private struct TabletHomeView: View {
                 Divider()
                 if area == .records {
                     AppNavigationStack(store: store) { RecordsView(store: store) }
+                } else if area == .library && SimulatorCourseReview.enabled {
+                    AppNavigationStack(store: store) { CatalogView(store: store) }
                 } else {
                     AppNavigationStack(store: store) {
                         ScrollView {

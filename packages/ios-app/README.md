@@ -4,6 +4,9 @@
 
 ## 运行与试学
 
+本地自由验收（仅 Debug iPad 模拟器）：同时设置启动环境 `SYSTEMEDU_TEST_EXPEDITION=open-catalog` 和 `SYSTEMEDU_TEST_STORE=<单独的 UUID>`。
+「项目库」展示全部内置课程；「我的项目 → 星际远航」从新版火星第 8 章的简报开始。地图可任选课节，原生“下一节”可跳看，不生成完成记录或作品。取消这两个启动参数即回到通常的学习路径。
+
 ```sh
 npm --prefix packages/learning-runtime ci --ignore-scripts
 python3 packages/ios-app/scripts/prepare-resources.py

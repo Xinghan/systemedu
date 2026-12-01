@@ -43,7 +43,10 @@ private struct ExpeditionJourneyView: View {
     @State private var error: String?
     @State private var archive = false
     @State private var receipt: ExpeditionReceipt?
-    private var chapter: ExpeditionChapter? { story.currentChapter(store: store) }
+    private var chapter: ExpeditionChapter? {
+        if SimulatorCourseReview.enabled, let start = story.chapters.first(where: { $0.projectBrief != nil }) { return start }
+        return story.currentChapter(store: store)
+    }
     private var receipts: [ExpeditionReceipt] { story.chapters.compactMap { try? store.document(story.receiptKey($0), as: ExpeditionReceipt.self) } }
     var body: some View {
         NavigationStack(path: $path) {
@@ -189,7 +192,7 @@ private struct ExpeditionJourneyView: View {
         guard story.canVisit(node, in: chapter, mission: mission, store: store) else { return }
         let draft = (try? store.document(story.draftKey(chapter), as: ExpeditionDraft.self)) ?? ExpeditionDraft()
         let archived = (try? store.document(story.receiptKey(chapter), as: ExpeditionReceipt.self)) != nil
-        if !archived, !draft.briefingSeen, let briefing = story.films.first(where: { $0.id == chapter.filmId }) {
+        if !SimulatorCourseReview.enabled, !archived, !draft.briefingSeen, let briefing = story.films.first(where: { $0.id == chapter.filmId }) {
             filmIntent = .chapter(chapter.id, node.ref)
             film = briefing
             return
@@ -237,6 +240,7 @@ private struct ExpeditionLessonView: View {
     private var node: TabletMissionNode { nodes[min(index, nodes.count - 1)] }
     @State private var presentedFilm: ExpeditionLessonFilm?
     private var canContinue: Bool { chapter.id == "first-contact" ? chapter.isReadyForDelivery(mission: mission, store: store) : mission.isRead(node, records: store.records) }
+    private var canNavigate: Bool { SimulatorCourseReview.enabled || canContinue }
     private var archived: Bool { (try? store.document(story.receiptKey(chapter), as: ExpeditionReceipt.self)) != nil }
     var body: some View {
         VStack(spacing: 0) {
@@ -262,11 +266,11 @@ private struct ExpeditionLessonView: View {
                         .accessibilityLabel("回看上一节").accessibilityIdentifier("expedition-previous-lesson")
                 }
                 Button { move(1) } label: {
-                    Label(index == nodes.count - 1 ? (archived ? "返回任务中心" : "整理本章作品") : "进入第 \(index + 2) 节", systemImage: "arrow.right")
+                    Label(index == nodes.count - 1 ? (SimulatorCourseReview.enabled || archived ? "返回任务中心" : "整理本章作品") : "进入第 \(index + 2) 节", systemImage: "arrow.right")
                         .font(.system(size: 13, weight: .semibold)).padding(.horizontal, 18).frame(minHeight: 44)
-                        .foregroundStyle(canContinue ? Color.expeditionNight : Color.white.opacity(0.48))
-                        .background(canContinue ? Color.expeditionGold : Color.white.opacity(0.07), in: Capsule())
-                }.buttonStyle(.plain).disabled(!canContinue).accessibilityIdentifier("expedition-next-step")
+                        .foregroundStyle(canNavigate ? Color.expeditionNight : Color.white.opacity(0.48))
+                        .background(canNavigate ? Color.expeditionGold : Color.white.opacity(0.07), in: Capsule())
+                }.buttonStyle(.plain).disabled(!canNavigate).accessibilityIdentifier("expedition-next-step")
             }.padding(.horizontal, 16).padding(.vertical, 8).background(Color.expeditionNight).foregroundStyle(.white)
             if !immersive, let completedLessonTitle {
                 Label("已完成「\(completedLessonTitle)」 · 已进入本章第 \(index + 1) 节", systemImage: "checkmark.circle.fill")
@@ -322,6 +326,11 @@ private struct ExpeditionLessonView: View {
         else { onOpenNode(owner, target) }
     }
     private func move(_ delta: Int) {
+        if SimulatorCourseReview.enabled && delta > 0 {
+            if index + 1 < nodes.count { index += 1; immersive = false; completedLessonTitle = nil }
+            else { dismiss() }
+            return
+        }
         guard delta < 0 || canContinue else { return }
         do {
             if delta > 0 { try advanceLesson(); return }
@@ -362,7 +371,7 @@ private struct ExpeditionRouteMap: View {
         NavigationStack {
             List {
                 Section {
-                    Text("回看不会改变你的进度。完成当前节点后，下一节点会沿路线解锁。").font(.subheadline).foregroundStyle(.secondary)
+                    Text(SimulatorCourseReview.enabled ? "模拟器自由验收：任一章、任一节都可打开。跳看不计为完成。" : "回看不会改变你的进度。完成当前节点后，下一节点会沿路线解锁。").font(.subheadline).foregroundStyle(.secondary)
                 }
                 ForEach(Array(story.chapters.enumerated()), id: \.element.id) { position, chapter in
                     let archived = (try? store.document(story.receiptKey(chapter), as: ExpeditionReceipt.self)) != nil
@@ -376,7 +385,7 @@ private struct ExpeditionRouteMap: View {
                                         .foregroundStyle(available ? Color.expeditionGold : .secondary)
                                     VStack(alignment: .leading, spacing: 5) {
                                         Text("\(index + 1). \(node.title)").foregroundStyle(available ? .primary : .secondary)
-                                        Text(node.ref == selectedRef ? "正在查看" : !available ? "完成前面的任务后解锁" : read ? "已学 · 可以回看" : "当前任务").font(.caption).foregroundStyle(.secondary)
+                                        Text(node.ref == selectedRef ? "正在查看" : !available ? "完成前面的任务后解锁" : read ? "已学 · 可以回看" : SimulatorCourseReview.enabled ? "自由查看" : "当前任务").font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
                                 }.frame(minHeight: 44)

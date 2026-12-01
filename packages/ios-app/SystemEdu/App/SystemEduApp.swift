@@ -1,5 +1,18 @@
 import SwiftUI
 
+// A local QA launch option. A release build or a real student's database never qualifies.
+enum SimulatorCourseReview {
+    static let enabled: Bool = {
+        #if DEBUG && targetEnvironment(simulator)
+        let env = ProcessInfo.processInfo.environment
+        return env["SYSTEMEDU_TEST_EXPEDITION"] == "open-catalog" &&
+            UUID(uuidString: env["SYSTEMEDU_TEST_STORE"] ?? "") != nil
+        #else
+        return false
+        #endif
+    }()
+}
+
 @main
 struct SystemEduApp: App {
     private let store: Result<LearningStore, Error>
@@ -43,11 +56,12 @@ struct SystemEduApp: App {
     // Only the UUID-isolated UI-test database can receive these synthetic records.
     // Relaunches keep the test's saved progress; the real student database is untouched.
     private static func seedNavigationFixture(_ store: LearningStore, scenario: String) throws {
-        guard ["stale-cursor", "chapter-endings", "lesson-summaries", "mars-brief"].contains(scenario),
+        guard ["stale-cursor", "chapter-endings", "lesson-summaries", "mars-brief", "open-catalog"].contains(scenario),
               try store.document(CrewProfile.key, as: CrewProfile.self) == nil,
               let story = Expedition.current, let mission = TabletMission.current else { return }
-        let profile = CrewProfile(name: "Navigation QA", role: story.roles[0], avatar: nil)
+        let profile = CrewProfile(name: scenario == "open-catalog" ? "课程验收" : "Navigation QA", role: story.roles[0], avatar: nil)
         try store.saveDocument(profile, key: CrewProfile.key)
+        if scenario == "open-catalog" { return } // No synthetic completions or receipts.
         if scenario == "mars-brief" {
             guard let start = story.chapters.firstIndex(where: { $0.projectBrief != nil }) else { return }
             for chapter in story.chapters.prefix(start) {

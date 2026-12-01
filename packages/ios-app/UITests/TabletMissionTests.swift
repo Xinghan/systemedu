@@ -12,6 +12,31 @@ final class TabletMissionTests: XCTestCase {
     @MainActor private func enter(_ app: XCUIApplication) {
         XCTAssertTrue(app.buttons["ipad-project-space"].waitForExistence(timeout: 20)); app.buttons["ipad-project-space"].tap()
     }
+    @MainActor func testOpenCatalogPreviewAllowsLateChapterWithoutAnyReceipt() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication()
+        app.launchEnvironment["SYSTEMEDU_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["SYSTEMEDU_TEST_EXPEDITION"] = "open-catalog"
+        app.launch()
+        let library = app.buttons["ipad-home-library"]
+        XCTAssertTrue(library.waitForExistence(timeout: 15)); library.tap()
+        let count = app.staticTexts["catalog-count"]
+        XCTAssertTrue(count.waitForExistence(timeout: 10))
+        XCTAssertEqual(count.label, "58 项")
+        app.buttons["ipad-home-projects"].tap(); enter(app)
+        XCTAssertTrue(app.staticTexts["expedition-project-brief"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["expedition-archive"].label, "0 份作品")
+        let finalChapter = app.buttons["expedition-preview-delivery"]
+        for _ in 0..<14 where !finalChapter.isHittable { app.swipeUp() }
+        XCTAssertTrue(finalChapter.isHittable); finalChapter.tap()
+        XCTAssertTrue(app.staticTexts["expedition-lesson-position"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.staticTexts["expedition-lesson-position"].label.contains("1 / 8"))
+        app.buttons["expedition-next-step"].tap()
+        XCTAssertTrue(app.staticTexts["expedition-lesson-position"].label.contains("2 / 8"))
+        app.buttons["ipad-lesson-back"].tap()
+        XCTAssertTrue(app.buttons["expedition-archive"].waitForExistence(timeout: 12))
+        XCTAssertEqual(app.buttons["expedition-archive"].label, "0 份作品")
+    }
     @MainActor func testMarsBriefIsActionableBeforeEnteringItsFirstLesson() {
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = XCUIApplication()

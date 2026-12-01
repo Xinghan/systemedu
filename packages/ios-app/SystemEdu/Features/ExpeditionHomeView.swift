@@ -60,7 +60,7 @@ struct ExpeditionHomeView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack { Label("远航任务地图", systemImage: "map").font(.title2.bold()); Spacer(); Text("\(completed) / \(story.chapters.count) 章已入档").font(.subheadline).foregroundStyle(Color.expeditionGold) }
                         Text("从观测到研究，再把判断变成行动。每一站带走成果，才进入下一站。").font(.subheadline).foregroundStyle(.white.opacity(0.7))
-                        Text("从「现在出发」继续任务，也可以点开已入档章节回看。").font(.caption).foregroundStyle(.white.opacity(0.6))
+                        Text(SimulatorCourseReview.enabled ? "模拟器自由验收：所有章节和课节均可查看，跳看不代表完成。新版火星段从第 8 章开始。" : "从「现在出发」继续任务，也可以点开已入档章节回看。").font(.caption).foregroundStyle(.white.opacity(0.6))
                     }.accessibilityIdentifier("expedition-map-introduction")
                     ForEach(Array(overview.acts.enumerated()), id: \.element.id) { index, act in
                         VStack(alignment: .leading, spacing: 16) {
@@ -76,6 +76,9 @@ struct ExpeditionHomeView: View {
                                     if item.id == chapter.id {
                                         Button(action: onContinue) { mapCard(item) }.buttonStyle(.plain)
                                             .accessibilityLabel("进入当前任务：" + item.title).accessibilityIdentifier("expedition-map-current")
+                                    } else if SimulatorCourseReview.enabled {
+                                        Button { onReviewChapter(item) } label: { mapCard(item) }.buttonStyle(.plain)
+                                            .accessibilityLabel("自由查看：" + item.title).accessibilityIdentifier("expedition-preview-" + item.id)
                                     } else if (story.chapters.firstIndex { $0.id == item.id } ?? 0) < current {
                                         Button { onReviewChapter(item) } label: { mapCard(item) }.buttonStyle(.plain).accessibilityLabel("回看：" + item.title).accessibilityIdentifier("expedition-review-" + item.id)
                                     } else { mapCard(item).accessibilityElement(children: .combine).accessibilityIdentifier("expedition-stop-" + item.id) }
@@ -145,7 +148,7 @@ struct ExpeditionHomeView: View {
         return VStack(alignment: .leading, spacing: 9) {
             BundledMissionImage(path: item.image).frame(height: 105).clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay(alignment: .topLeading) {
-                    Label(index < current ? "已入档" : isCurrent ? "现在出发" : "依次解锁", systemImage: index < current ? "checkmark.circle.fill" : isCurrent ? "arrow.right.circle.fill" : "lock.fill")
+                    Label(isCurrent ? "现在出发" : SimulatorCourseReview.enabled ? "自由查看" : index < current ? "已入档" : "依次解锁", systemImage: isCurrent ? "arrow.right.circle.fill" : SimulatorCourseReview.enabled ? "play.circle" : index < current ? "checkmark.circle.fill" : "lock.fill")
                         .font(.caption2.bold()).padding(7).background(isCurrent ? Color.expeditionGold : Color.expeditionNight.opacity(0.9), in: Capsule()).foregroundStyle(isCurrent ? Color.expeditionNight : .white).padding(7)
                 }
             Text(String(format: "%02d", index + 1) + "  " + item.title).font(.subheadline.bold()).fixedSize(horizontal: false, vertical: true)
