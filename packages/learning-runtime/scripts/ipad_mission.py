@@ -87,8 +87,12 @@ def chapter_readings(source, chapter):
     if pack['chapterId'] != chapter['id'] or list(rows) != chapter['refs']:
         raise ValueError(f"Reading pack does not match chapter order: {name}")
     for ref, row in rows.items():
-        if set(row) != {'lesson', 'assignment'} or not all(isinstance(x, str) and x.strip() for x in row.values()):
+        if (not {'lesson', 'assignment'} <= set(row) <= {'lesson', 'assignment', 'concepts'} or
+                not all(isinstance(row[x], str) and row[x].strip() for x in ('lesson','assignment'))):
             raise ValueError(f"Incomplete expedition reading: {ref}")
+        for card in row.get('concepts', {}).values():
+            if set(card) != {'title','K1','K3'} or not all(isinstance(s, str) and s.strip() for s in card.values()):
+                raise ValueError(f"Incomplete expedition concept: {ref}")
     return rows
 
 
@@ -141,6 +145,8 @@ def export_expedition(repo, out, mission, asset):
                 outcome=chapter['delivery']['title'], step=step + 1, total=len(chapter['refs']),
                 commanderImage=story['commanderImage'])
             if ref in readings:
+                if set(readings[ref].get('concepts', {})) - {t['theory_id'] for t in lesson['theories']}:
+                    raise ValueError(f"Unknown expedition concept ID: {ref}")
                 lesson['expeditionReading'] = {**readings[ref], 'checks': chapter['delivery']['checks']}
             else:
                 lesson.pop('expeditionReading', None)

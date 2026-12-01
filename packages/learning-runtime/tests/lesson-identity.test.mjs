@@ -41,6 +41,12 @@ test('a B entry opts into new text, work and opening checks without changing sta
   assert.equal(base.lesson,'原正文')
   const original = {...base, expeditionReading:undefined}
   assert.equal(selectCourseReading(original,true),original)
+  const scoped = {...base, theories:[{theory_id:'same',title:'原卡', level_bodies:[{level:'K1',body_markdown:'旧稿'}],exercises:[{id:'keep'}]}],
+    expeditionReading:{...base.expeditionReading, concepts:{same:{title:'复查', K1:'新例', K3:'迁移'}}}}
+  const card = selectCourseReading(scoped,true).theories[0]
+  assert.equal(card.level_bodies[0].body_markdown,'新例')
+  assert.equal(card.exercises[0].id,'keep')
+  assert.equal(selectCourseReading(scoped,false).theories[0].title,'原卡')
 })
 
 test('every expedition node shows its lesson identity instead of repeating the chapter introduction', () => {

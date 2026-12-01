@@ -11,7 +11,7 @@ export interface CourseLesson {
   course_position?: { course: string; stage: string; number: number; total: number }
   mission_brief?: { speaker: string; message: string }
   expedition?: { chapterId: string; chapterTitle: string; chapterNumber: number; act: string; image: string; arrival: string; actions: string[]; outcome: string; step: number; total: number; commanderImage: string; entryChecks?: string[] }
-  expeditionReading?: { lesson: string; assignment: string; checks: string[] }
+  expeditionReading?: { lesson: string; assignment: string; checks: string[]; concepts?: Record<string, {title:string; K1:string; K3:string}> }
   learning_output?: string
   accentHex?: string
   content_revision?: string
@@ -22,7 +22,13 @@ export interface Catalog { schemaVersion: number; courses: { id: string; accentH
 export function selectCourseReading(base: CourseLesson, inExpedition: boolean): CourseLesson {
   const reading = base.expeditionReading
   if (!inExpedition || !reading || !base.expedition) return base
-  return { ...base, lesson: reading.lesson, assignment: reading.assignment,
+  const theories = reading.concepts ? base.theories.map(t => {
+    const card = reading.concepts?.[t.theory_id]
+    if (!card) return t
+    return { ...t, title:card.title, body_markdown:card.K1, level_bodies:
+      t.level_bodies?.map(level => ({...level, body_markdown: level.level === 'K1' ? card.K1 : level.level === 'K3' ? card.K3 : level.body_markdown})) }
+  }) : base.theories
+  return { ...base, theories, lesson: reading.lesson, assignment: reading.assignment,
     expedition: { ...base.expedition, entryChecks: reading.checks } }
 }
 export async function loadLesson(activity: string, inExpedition = false): Promise<CourseLesson> {

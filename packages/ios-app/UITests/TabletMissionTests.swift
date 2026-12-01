@@ -12,6 +12,30 @@ final class TabletMissionTests: XCTestCase {
     @MainActor private func enter(_ app: XCUIApplication) {
         XCTAssertTrue(app.buttons["ipad-project-space"].waitForExistence(timeout: 20)); app.buttons["ipad-project-space"].tap()
     }
+    @MainActor func testMarsBriefIsActionableBeforeEnteringItsFirstLesson() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication()
+        app.launchEnvironment["SYSTEMEDU_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["SYSTEMEDU_TEST_EXPEDITION"] = "mars-brief"
+        app.launch(); enter(app)
+        let start = app.buttons["expedition-continue"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        for _ in 0..<4 where !start.isHittable { app.swipeUp() }
+        XCTAssertTrue(start.isHittable)
+        capture("mars-project-brief")
+        let rubric = app.staticTexts["expedition-entry-rubric"]
+        for _ in 0..<5 where !rubric.isHittable { app.swipeUp() }
+        XCTAssertTrue(rubric.isHittable)
+        capture("mars-chapter-rubric")
+        // Re-enter at the top; a fast scroll can leave the button under the sticky header.
+        app.terminate(); app.launch(); enter(app)
+        let resume = app.buttons["expedition-continue"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 12))
+        resume.tap()
+        let film = app.buttons["ipad-film-continue"]
+        if film.waitForExistence(timeout: 2) { film.tap() }
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15))
+    }
     @MainActor private func join(_ app: XCUIApplication) {
         let name = app.textFields["crew-name"]; XCTAssertTrue(name.waitForExistence(timeout: 10)); name.tap(); name.typeText("Starling")
         app.buttons["crew-role-engineer"].tap()

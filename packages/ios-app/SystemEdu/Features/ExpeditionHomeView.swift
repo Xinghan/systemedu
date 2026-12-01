@@ -15,14 +15,23 @@ struct ExpeditionHomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
-                introduction
+                introduction.contentShape(Rectangle())
                 if let brief = chapter.projectBrief {
                     VStack(alignment: .leading, spacing: 12) {
                         Label(brief.title, systemImage: "map").font(.title2.bold())
+                            .accessibilityIdentifier("expedition-project-brief")
                         Text(brief.why)
                         Text("最后要交：" + brief.finish)
+                        Text("本章先交：" + chapter.delivery.title).font(.subheadline)
                         Text("现在先做：" + brief.start).font(.headline)
-                        Text(brief.example).foregroundStyle(.secondary)
+                        Button(action: onContinue) {
+                            Label(actionTitle, systemImage: "arrow.right.circle.fill").font(.headline)
+                                .padding(.horizontal, 18).frame(minHeight: 44)
+                                .background(Color.expeditionGold, in: Capsule()).foregroundStyle(Color.expeditionNight)
+                        }.buttonStyle(.plain).accessibilityIdentifier("expedition-continue")
+                        DisclosureGroup("怎样判断一份证据还不够？") {
+                            Text(brief.example).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+                        }
                         if let route = brief.route, !route.isEmpty {
                             DisclosureGroup("七章的作品怎样接起来？") {
                                 VStack(alignment: .leading, spacing: 8) {
@@ -32,18 +41,18 @@ struct ExpeditionHomeView: View {
                         }
                     }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.expeditionPanel, in: RoundedRectangle(cornerRadius: 16))
-                        .accessibilityIdentifier("expedition-project-brief")
+                } else {
+                    currentTask
                 }
-                currentTask
                 if chapter.showChecksAtEntry == true {
                     VStack(alignment: .leading, spacing: 10) {
                         Label("本章怎样算完成？", systemImage: "checklist").font(.headline)
+                            .accessibilityIdentifier("expedition-entry-rubric")
                         ForEach(chapter.delivery.checks, id: \.self) { check in
                             Label(check, systemImage: "circle").labelStyle(.titleAndIcon)
                         }
                     }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.expeditionPanel, in: RoundedRectangle(cornerRadius: 16))
-                        .accessibilityIdentifier("expedition-entry-rubric")
                 }
                 Button(action: onReplayBriefing) { Label("重看本章任务简报", systemImage: "play.circle").frame(minHeight: 44) }
                     .accessibilityIdentifier("expedition-chapter-film")
@@ -83,8 +92,8 @@ struct ExpeditionHomeView: View {
     }
     private var introduction: some View {
         ZStack(alignment: .leading) {
-            BundledMissionImage(path: mission.homeImage)
-            LinearGradient(colors: [.expeditionNight.opacity(0.94), .expeditionNight.opacity(0.75), .expeditionNight.opacity(0.3)], startPoint: .leading, endPoint: .trailing)
+            BundledMissionImage(path: mission.homeImage).allowsHitTesting(false)
+            LinearGradient(colors: [.expeditionNight.opacity(0.94), .expeditionNight.opacity(0.75), .expeditionNight.opacity(0.3)], startPoint: .leading, endPoint: .trailing).allowsHitTesting(false)
             HStack(alignment: .center, spacing: 26) {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("SYSTEMEDU / 远航任务档案").font(.caption.bold()).tracking(3).foregroundStyle(Color.expeditionGold)
