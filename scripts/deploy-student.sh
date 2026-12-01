@@ -26,6 +26,7 @@ copy()   { sshpass -e scp $SSH_OPTS "$1" "${SERVER_USER}@${SERVER_HOST}:$2"; }
 do_pack() {
   echo "[pack] 打包 main 代码..."
   cd "$ROOT"
+  python3 scripts/prepare-content.py --require-clean
   git rev-parse --abbrev-ref HEAD | grep -qx 'main' || echo "  (警告: 当前不在 main, 确认这是你要部署的代码)"
   # 排除: venv/git/所有 node_modules/构建产物/本地数据/废弃老前端 web/数字人/设计稿/课程工作区
   # COPYFILE_DISABLE=1: 防止 macOS tar 带 AppleDouble ._* 文件 (会被 alembic 当 .py 误读 → null bytes)
@@ -205,7 +206,7 @@ do_web() {
   remote "cd $REPO_ROOT/packages/student-web && npm ci --silent 2>&1 | tail -2"
   # NEXT_PUBLIC_STUDENT_API_URL="" (空) → 前端用相对路径 /api/..., 自动跟随访问页面的
   # 协议+域名 (HTTP/HTTPS、IP/域名都对), 不再写死绝对地址 (修协议错配/跨域/ICP 拦截)。
-  remote "cd $REPO_ROOT/packages/student-web && NEXT_PUBLIC_STUDENT_API_URL='' NEXT_PUBLIC_GATEWAY_URL='' npm run build 2>&1 | tail -6"
+  remote "cd $REPO_ROOT/packages/student-web && NEXT_PUBLIC_STUDENT_API_URL='' NEXT_PUBLIC_GATEWAY_URL='' SYSTEMEDU_CONTENT_MODE=packaged npm run build 2>&1 | tail -6"
   echo "[web] systemd unit..."
   remote "cat > /etc/systemd/system/systemedu-student-web.service <<EOF
 [Unit]

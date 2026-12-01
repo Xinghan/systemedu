@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url"
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const repo = path.resolve(root, "../.."), out = path.join(root, "dist")
+execFileSync("python3", [path.join(repo, "scripts/prepare-content.py")], { stdio: "inherit" })
 await rm(out, { recursive: true, force: true }); await mkdir(out, { recursive: true })
 await build({ absWorkingDir: root, entryPoints: ["src/entry.tsx"], bundle: true, minify: true, format: "iife", target: ["safari17"], outfile: "dist/classroom.js", jsx: "automatic", loader: { ".woff2": "file", ".woff": "file", ".ttf": "file" }, legalComments: "eof", metafile: true }).then(async result => {
   await writeFile(path.join(out, "build-meta.json"), JSON.stringify(result.metafile, null, 2))

@@ -15,22 +15,11 @@ def prepare_presentations(repo, source, out, courses):
         metadata.update({x['id']: x for x in read(path)})
     colors = read(Path(__file__).with_name('project-colors.json'))
     variants = read(library / 'project-cover-variants.json')
-    # These courses have no registered project cover. Use existing, relevant artwork;
-    # coverSource records the exact origin instead of pretending these are new images.
-    artwork = {
-        'lightkurve-transit-detective': public / 'mission/space/stations/first-contact-v1-960.webp',
-        'teachopencadd-candidate-research': source / 'teachopencadd-candidate-research/images/cover.png',
-        'transformer-lab': public / 'mission/computing/stations/model-v1-960.webp',
-        'llm-post-training-professional': public / 'mission/computing/stations/evaluation-v1-960.webp',
-    }
-    summaries = {
-        'transformer-lab': '从整体结构进入注意力、张量和前馈网络，通过模型操作、数学推演和 Python 练习理解 Transformer。',
-        'llm-post-training-professional': '理解后训练的方法体系，完成 SFT 训练循环，并配置 LoRA 与 QLoRA。',
-        'spot-a-world': '移动望远镜，选择月球或火星，拍下自己的星球照片。',
-        'land-a-probe': '改变制动时机，观察下降过程，比较两次着陆。',
-        'drive-and-frame': '驾驶探测车绕过岩石，调整镜头拍下地形。',
-        'write-driving-rules': '编写条件判断规则，在不同路线中检验探测车的驾驶表现。',
-    }
+    presentation = read(library / 'ipad-presentation.json')
+    roots = {'public': public, 'courses': source}
+    artwork = {slug: roots[path.split(':', 1)[0]] / path.split(':', 1)[1]
+               for slug, path in presentation['artwork'].items()}
+    summaries = presentation['summaries']
     cache = repo / 'packages/ios-app/build/cover-cache'
     cache.mkdir(parents=True, exist_ok=True)
     target = out / 'content/covers'

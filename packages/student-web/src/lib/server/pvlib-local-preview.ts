@@ -3,7 +3,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { PVLIB_SLUG, type PvlibRecordConfig } from "@/lib/pvlib-preview"
 
-export const PVLIB_PREVIEW_ROOT = path.resolve(process.cwd(), "../../../systemeduidea/projects_data", PVLIB_SLUG)
+export const PVLIB_PREVIEW_ROOT = path.resolve(process.env.SYSTEMEDU_IDEA_ROOT || path.resolve(process.cwd(), "../../../systemeduidea"), "projects_data", PVLIB_SLUG)
 export type PvlibManifest = {
   title?: string
   version?: string

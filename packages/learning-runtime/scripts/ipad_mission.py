@@ -1,6 +1,5 @@
 """Export the existing Mars journey without inventing or renumbering lessons."""
 import json
-import re
 import subprocess
 from pathlib import Path
 
@@ -40,8 +39,9 @@ def export_ipad_mission(repo: Path, out: Path, catalog):
     side_quest = courses[source['sideQuest']]
     side = [dict(ref=f'{side_quest["id"]}:{n["moduleId"]}', activityId=n['id'], station='research',
                  mode='research', note='行星观测与研究', title=n['title']) for n in side_quest['modules']]
-    metadata = re.findall(r'(\d): \{ title: "([^"]+)", description: "([^"]+)"', (lib/'space-stage-films.ts').read_text())
-    if len(metadata) != 5: raise ValueError('Could not read all original stage film descriptions')
+    copy = json.loads((lib/'space-stage-films.json').read_text())
+    metadata = [(key, item['title'], item['description']) for key, item in copy.items()]
+    if set(copy) != {'1', '2', '3', '4', '5'}: raise ValueError('Missing original stage film descriptions')
     films = [dict(id='opening',title='火星探索序章',description='林岚介绍这次探索任务。',
                   path=asset('/mission/rover/video/rover-briefing-v1.mp4'),
                   captions=asset('/mission/rover/video/rover-briefing-zh.vtt')),

@@ -3,7 +3,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { LIGHTKURVE_SLUG, type LightkurveRecordConfig } from "@/lib/lightkurve-preview"
 
-export const LIGHTKURVE_PREVIEW_ROOT = path.resolve(process.cwd(), "../../../systemeduidea/projects_data", LIGHTKURVE_SLUG)
+export const LIGHTKURVE_PREVIEW_ROOT = path.resolve(process.env.SYSTEMEDU_IDEA_ROOT || path.resolve(process.cwd(), "../../../systemeduidea"), "projects_data", LIGHTKURVE_SLUG)
 export type LightkurveManifest = {
   title?: string
   version?: string

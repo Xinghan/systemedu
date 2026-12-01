@@ -3,7 +3,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { TEACHOPENCADD_SLUG, type TeachOpenCADDRecordConfig } from "@/lib/teachopencadd-preview"
 
-export const TEACHOPENCADD_PREVIEW_ROOT = path.resolve(process.cwd(), "../../../systemeduidea/projects_data", TEACHOPENCADD_SLUG)
+export const TEACHOPENCADD_PREVIEW_ROOT = path.resolve(process.env.SYSTEMEDU_IDEA_ROOT || path.resolve(process.cwd(), "../../../systemeduidea"), "projects_data", TEACHOPENCADD_SLUG)
 export type TeachOpenCADDManifest = {
   title?: string
   version?: string

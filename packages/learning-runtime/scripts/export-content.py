@@ -183,16 +183,14 @@ def export(source, out, *, preview_ios_drafts=False):
     micro_projects=[]
     for name in ['renewable','energy','bionics','earth','biomed']:
         micro_projects += [x for x in read(LIB/f'{name}-courses.json',[]) if x['kind']=='micro']
-    micro_projects += [dict(id=id,lineId='space-exploration',title=title,action=action,outcome=outcome) for id,title,action,outcome in [
-        ('spot-a-world','我的第一张星球照片','移动望远镜，选择月球或火星，拍下属于你的构图。','一张星球照片与观测记录'),
-        ('land-a-probe','把探测器稳稳送下去','改变制动时机，观察下降、重试并比较两次着陆。','自己的着陆轨迹与对比记录'),
-        ('drive-and-frame','开车找到观察点','驾驶探测车绕过岩石，调整镜头拍下地形。','自己驾驶的路线与地形照片')]]
+    micro_projects += read(LIB/'ipad-catalog.json')['microProjects']
     for project in micro_projects:
         slug=project['id'];lid=project['lineId'];title=zh(project['title'])
         lab=f'/project-lines/{lid}/{slug}/index.html' if lid=='space-exploration' else f'/embedded.html?project={slug}&family={family(lid,slug)}&micro=1'
         node=dict(module_id='M01',title=title,stage_id='try',lesson=f'# {title}\n\n{zh(project.get("action"))}\n\n[[IDEA:workspace]]\n\n## 我的作品\n\n{zh(project.get("outcome"))}',assignment='',asset_base=f'/project-lines/{lid}/{slug}/',resources=[],theories=[],slides=[],interactions=[dict(id='workspace',title=title,mode='lab',path=lab,exercises=[])])
         finish(slug,title,'1.0',line(slug,lid),'micro',[dict(stage_id='try',title='动手探索')],[node],PUBLIC,f'/explore/{lid}/{slug}')
-    finish('transformer-lab','Transformer · 交互模型实验室','1.0','independent','standalone',[dict(stage_id='model',title='从模型理解算法')],[dict(module_id='M01',title='从总览到 Transformer 的内部计算',stage_id='model',lesson='# Transformer 交互模型实验室\n\n从整体结构图开始，点击各个模块，逐步理解张量、注意力和前馈网络。模型内保留数学下钻、概念练习与 Python 实验。\n\n[[IDEA:model]]',assignment='',asset_base='/standalone/transformer-lab/',theories=[],slides=[],resources=[dict(title='课后编程项目',url='/standalone/transformer-lab/attention-project.zip')],interactions=[dict(id='model',title='打开 Transformer 交互模型',mode='lab',path='/embedded.html?family=transformer',exercises=[])])],PUBLIC,'/standalone/transformer-lab')
+    for extra in read(LIB/'ipad-catalog.json')['extraCourses']:
+        finish(extra['id'],extra['title'],extra['version'],extra['line'],extra['kind'],extra['stages'],extra['modules'],PUBLIC,extra['route'])
     # Preserve static labs, official kits, covers and mission arrival films verbatim.
     for directory in ['project-lines','project-covers','mission','vendor','standalone']:
         if (PUBLIC/directory).exists(): shutil.copytree(PUBLIC/directory,out/directory,dirs_exist_ok=True,ignore=shutil.ignore_patterns('.DS_Store'))
@@ -226,7 +224,7 @@ def export(source, out, *, preview_ios_drafts=False):
     return report
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser();parser.add_argument('--source',type=Path,default=Path(os.environ.get('SYSTEMEDU_CONTENT_SOURCE',str(REPO.parent/'systemeduidea/projects_data'))));parser.add_argument('--out',type=Path,default=REPO/'packages/learning-runtime/dist')
+    parser=argparse.ArgumentParser();parser.add_argument('--source',type=Path,default=Path(os.environ.get('SYSTEMEDU_CONTENT_SOURCE',str(Path(os.environ.get('SYSTEMEDU_IDEA_ROOT', str(REPO.parent/'systemeduidea')))/'projects_data'))));parser.add_argument('--out',type=Path,default=REPO/'packages/learning-runtime/dist')
     parser.add_argument('--preview-ios-drafts',action='store_true',help='Select draft variants for local testing only; requires a separate --out directory')
     args=parser.parse_args()
     if not args.source.is_dir(): parser.error('Set SYSTEMEDU_CONTENT_SOURCE to the shared projects_data directory')
