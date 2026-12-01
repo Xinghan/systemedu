@@ -22,6 +22,11 @@ export function MissionTaskIntro({lesson, crew, entry}: {lesson: CourseLesson; c
     <div className="mission-owner"><CrewPortrait crew={crew}/><div><strong>{crew ? `${crew.name}，这是你的任务` : '这是你的任务'}</strong><p>{crew ? `${crew.role} · ${crew.duty}` : '把自己的观察和操作留在作品中'}</p></div><span className="mission-step-count">本章第 {mission.step} / {mission.total} 节</span></div>
     {mission.total > 1 && lesson.learning_output ? <div className="mission-lesson-goal"><PackageCheck size={24}/><div><strong>本节要留下</strong><p>{lesson.learning_output}</p></div></div> : <ol className="mission-action-steps">{mission.actions.map((text,index) => {const Icon=icons[index % icons.length];return <li key={text}><Icon size={21}/><span><small>0{index+1}</small>{text}</span></li>})}</ol>}
     <div className="mission-outcome"><Flag size={20}/><span>{mission.total > 1 ? '汇入本章作品' : '本章带走'}<strong>{mission.outcome}</strong></span></div>
+    {mission.entryChecks && <details open={mission.step === 1} className="mission-entry-checks"><summary>开工前看：这章怎样算完成？</summary>
+      {mission.step === 1 && <><p>{mission.arrival}</p><p><strong>先做这一步：</strong>{mission.actions[0]}</p></>}
+      <ul>{mission.entryChecks.map(check => <li key={check}>{check}</li>)}</ul>
+      <p>把自检结论和证据一起留下。模拟、推演和实物测试请分别标明。</p>
+    </details>}
     {entry && <div className="mission-intro-entry">{entry}</div>}
   </section>
 }

@@ -10,7 +10,8 @@ export interface CourseLesson {
   lab_url?: string; response_prompts?: { title: string; hint?: string; example?: string; fields: {id: string; label: string; type: string; options?: string[]; placeholder?: string}[] }[]
   course_position?: { course: string; stage: string; number: number; total: number }
   mission_brief?: { speaker: string; message: string }
-  expedition?: { chapterId: string; chapterTitle: string; chapterNumber: number; act: string; image: string; arrival: string; actions: string[]; outcome: string; step: number; total: number; commanderImage: string }
+  expedition?: { chapterId: string; chapterTitle: string; chapterNumber: number; act: string; image: string; arrival: string; actions: string[]; outcome: string; step: number; total: number; commanderImage: string; entryChecks?: string[] }
+  expeditionReading?: { lesson: string; assignment: string; checks: string[] }
   learning_output?: string
   accentHex?: string
   content_revision?: string
@@ -18,7 +19,13 @@ export interface CourseLesson {
 }
 export interface CatalogNode { id: string; moduleId: string; title: string; path: string }
 export interface Catalog { schemaVersion: number; courses: { id: string; accentHex?: string; modules: CatalogNode[] }[] }
-export async function loadLesson(activity: string): Promise<CourseLesson> {
+export function selectCourseReading(base: CourseLesson, inExpedition: boolean): CourseLesson {
+  const reading = base.expeditionReading
+  if (!inExpedition || !reading || !base.expedition) return base
+  return { ...base, lesson: reading.lesson, assignment: reading.assignment,
+    expedition: { ...base.expedition, entryChecks: reading.checks } }
+}
+export async function loadLesson(activity: string, inExpedition = false): Promise<CourseLesson> {
   const response = await fetch('content/catalog.json')
   if (!response.ok) throw new Error('课程目录无法读取，请重新安装课程包。')
   const catalog = await response.json() as Catalog
@@ -28,7 +35,7 @@ export async function loadLesson(activity: string): Promise<CourseLesson> {
   if (!/^\/content\/modules\/[a-f0-9]+\.json$/.test(node.path)) throw new Error('课程路径不正确。')
   const file = await fetch(node.path)
   if (!file.ok) throw new Error('本节内容缺失，请重新安装课程包。')
-  return { ...await file.json(), accentHex: course?.accentHex }
+  return selectCourseReading({ ...await file.json(), accentHex: course?.accentHex }, inExpedition)
 }
 export function assetURL(value: string, base: string): string {
   const preview = value.match(/^\/preview\/(lightkurve|pvlib|teachopencadd)\/media\?path=(.+)$/)

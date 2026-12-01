@@ -7,16 +7,17 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 
 const temporary = mkdtempSync(path.join(tmpdir(), 'lesson-identity-'))
-let renderIntro, readingPages
+let renderIntro, readingPages, selectCourseReading
 try {
   await build({ stdin: { contents: `
     import { createElement } from 'react';
     import { renderToStaticMarkup } from 'react-dom/server';
     import { MissionTaskIntro } from './src/mobile/mission-context';
     export { readingPages } from './src/mobile/reading-pages';
+    export { selectCourseReading } from './src/content';
     export function renderIntro(lesson) { return renderToStaticMarkup(createElement(MissionTaskIntro, { lesson })); }
   `, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, jsx: 'automatic', platform: 'node', format: 'cjs', outfile: path.join(temporary, 'render.cjs') })
-  ;({ renderIntro, readingPages } = createRequire(import.meta.url)(path.join(temporary, 'render.cjs')))
+  ;({ renderIntro, readingPages, selectCourseReading } = createRequire(import.meta.url)(path.join(temporary, 'render.cjs')))
 } finally { rmSync(temporary, { recursive: true, force: true }) }
 
 const read = relative => JSON.parse(readFileSync(path.join('dist', relative), 'utf8'))
@@ -26,6 +27,21 @@ const mission = read('content/missions/space.json')
 const nodes = [...mission.micro, ...mission.nodes, ...mission.research]
 const lessons = new Map(catalog.courses.flatMap(c => c.modules.map(n => [n.id, read(n.path)])))
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#x27;')
+
+test('a B entry opts into new text, work and opening checks without changing standalone A or progress keys', () => {
+  const base = {title:'甲', course_id:'old-course', module_id:'M01', content_version:'1', lesson:'原正文', assignment:'原作业',
+    expedition:{chapterId:'build', chapterTitle:'造车', image:'image.webp', step:1, total:2, arrival:'为什么要造', actions:['取出试配件'], outcome:'能测试的原型车'},
+    expeditionReading:{lesson:'新正文', assignment:'新作业', checks:['原始记录可对照；不一致就复测']}}
+  assert.equal(selectCourseReading(base, false), base)
+  const b = selectCourseReading(base, true)
+  assert.deepEqual([b.lesson,b.assignment],['新正文','新作业'])
+  assert.deepEqual([b.course_id,b.content_version,b.module_id],[base.course_id,base.content_version,base.module_id])
+  assert.match(renderIntro(b), /原始记录可对照；不一致就复测/)
+  assert.doesNotMatch(renderIntro(base), /开工前看/)
+  assert.equal(base.lesson,'原正文')
+  const original = {...base, expeditionReading:undefined}
+  assert.equal(selectCourseReading(original,true),original)
+})
 
 test('every expedition node shows its lesson identity instead of repeating the chapter introduction', () => {
   for (const chapter of story.chapters) {

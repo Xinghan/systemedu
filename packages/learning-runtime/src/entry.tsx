@@ -61,7 +61,8 @@ async function main() {
     const tablet = params.get('presentation') === 'tablet'
     if (tablet) document.documentElement.dataset.presentation = 'tablet'
     const host = location.protocol === "systemedu:" ? nativeHost(activity, params.get("session") ?? "") : browserHost(activity)
-    const [snapshot, lesson] = await Promise.all([host.load(), activity.startsWith("course:") && activity !== "course:space-exploration:1.0:JOURNEY" ? loadLesson(activity) : Promise.resolve(undefined)])
+    const inExpedition = tablet && !!(window as Window & { __systemeduMissionNavigation?: { continueLabel?: string } }).__systemeduMissionNavigation?.continueLabel
+    const [snapshot, lesson] = await Promise.all([host.load(), activity.startsWith("course:") && activity !== "course:space-exploration:1.0:JOURNEY" ? loadLesson(activity, inExpedition) : Promise.resolve(undefined)])
     if (tablet && lesson?.accentHex && /^#[0-9a-f]{6}$/i.test(lesson.accentHex)) {
       document.documentElement.style.setProperty('--accent', lesson.accentHex)
     }

@@ -16,7 +16,35 @@ struct ExpeditionHomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 introduction
+                if let brief = chapter.projectBrief {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label(brief.title, systemImage: "map").font(.title2.bold())
+                        Text(brief.why)
+                        Text("最后要交：" + brief.finish)
+                        Text("现在先做：" + brief.start).font(.headline)
+                        Text(brief.example).foregroundStyle(.secondary)
+                        if let route = brief.route, !route.isEmpty {
+                            DisclosureGroup("七章的作品怎样接起来？") {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    ForEach(route, id: \.self) { Text($0) }
+                                }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+                            }
+                        }
+                    }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.expeditionPanel, in: RoundedRectangle(cornerRadius: 16))
+                        .accessibilityIdentifier("expedition-project-brief")
+                }
                 currentTask
+                if chapter.showChecksAtEntry == true {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("本章怎样算完成？", systemImage: "checklist").font(.headline)
+                        ForEach(chapter.delivery.checks, id: \.self) { check in
+                            Label(check, systemImage: "circle").labelStyle(.titleAndIcon)
+                        }
+                    }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.expeditionPanel, in: RoundedRectangle(cornerRadius: 16))
+                        .accessibilityIdentifier("expedition-entry-rubric")
+                }
                 Button(action: onReplayBriefing) { Label("重看本章任务简报", systemImage: "play.circle").frame(minHeight: 44) }
                     .accessibilityIdentifier("expedition-chapter-film")
                 if let overview = story.overview {

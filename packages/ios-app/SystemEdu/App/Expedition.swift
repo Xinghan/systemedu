@@ -51,8 +51,15 @@ struct ExpeditionChapter: Decodable, Identifiable {
     let id: String; let act: String; let title: String; let arrival: String; let handoff: String
     let refs: [String]; let image: String; let filmId: String; let inputTitle: String?
     let delivery: ExpeditionContract
+    let readingPack: String?
+    let showChecksAtEntry: Bool?
+    let projectBrief: ExpeditionProjectBrief?
     let actions: [String]?
     func nodes(_ mission: TabletMission) -> [TabletMissionNode] { refs.compactMap { ref in mission.allNodes.first { $0.ref == ref } } }
+}
+struct ExpeditionProjectBrief: Decodable {
+    let title: String; let why: String; let finish: String; let start: String; let example: String
+    let route: [String]?
 }
 struct ExpeditionContract: Decodable {
     let title: String; let evidence: [ExpeditionRequirement]; let fields: [ExpeditionField]; let checks: [String]; let boundary: String

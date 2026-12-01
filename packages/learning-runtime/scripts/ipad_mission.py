@@ -1,5 +1,6 @@
 """Export the existing Mars journey without inventing or renumbering lessons."""
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -73,6 +74,24 @@ def export_ipad_mission(repo: Path, out: Path, catalog):
     return result
 
 
+def chapter_readings(source, chapter):
+    """Opt-in, chapter-scoped copy. Never replace a standalone course or its identity."""
+    name = chapter.get('readingPack')
+    if name is None:
+        return {}
+    if (not re.fullmatch(r'[a-z0-9-]+', chapter['id']) or
+            name != f"mars-reading-v1/{chapter['id']}.json"):
+        raise ValueError(f"Unexpected expedition reading pack: {name}")
+    pack = json.loads((source / name).read_text())
+    rows = pack['lessons']
+    if pack['chapterId'] != chapter['id'] or list(rows) != chapter['refs']:
+        raise ValueError(f"Reading pack does not match chapter order: {name}")
+    for ref, row in rows.items():
+        if set(row) != {'lesson', 'assignment'} or not all(isinstance(x, str) and x.strip() for x in row.values()):
+            raise ValueError(f"Incomplete expedition reading: {ref}")
+    return rows
+
+
 def export_expedition(repo, out, mission, asset):
     story = json.loads((repo / 'packages/ios-app/content/space-expedition.json').read_text())
     refs = [ref for chapter in story['chapters'] for ref in chapter['refs']]
@@ -111,6 +130,7 @@ def export_expedition(repo, out, mission, asset):
     by_id = {n['id']: n for c in catalog['courses'] for n in c['modules']}
     by_ref = {n['ref']: n for n in mission['micro'] + mission['nodes'] + mission['research']}
     for chapter_index, chapter in enumerate(story['chapters']):
+        readings = chapter_readings(repo / 'packages/ios-app/content', chapter)
         for step, ref in enumerate(chapter['refs']):
             node = by_id[by_ref[ref]['activityId']]
             path = out / node['path'].lstrip('/')
@@ -120,4 +140,8 @@ def export_expedition(repo, out, mission, asset):
                 arrival=chapter['arrival'], actions=chapter.get('actions', []),
                 outcome=chapter['delivery']['title'], step=step + 1, total=len(chapter['refs']),
                 commanderImage=story['commanderImage'])
+            if ref in readings:
+                lesson['expeditionReading'] = {**readings[ref], 'checks': chapter['delivery']['checks']}
+            else:
+                lesson.pop('expeditionReading', None)
             path.write_text(json.dumps(lesson, ensure_ascii=False, separators=(',', ':')))
