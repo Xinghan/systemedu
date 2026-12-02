@@ -5,17 +5,34 @@ import CryptoKit
 struct Expedition: Decodable {
     let schemaVersion: Int
     let id: String
-    let title: String
-    let subtitle: String
-    let goal: String
+    var title: String
+    var subtitle: String
+    var goal: String
     let commanderImage: String
     let openingFilmId: String
     let roles: [ExpeditionRole]
-    let chapters: [ExpeditionChapter]
+    var chapters: [ExpeditionChapter]
     let films: [TabletFilm]
     let completionFilms: [String: TabletFilm]?
     let lessonCompletionFilms: [String: TabletFilm]?
-    let overview: ExpeditionOverview?
+    var overview: ExpeditionOverview?
+    let projects: [ExpeditionProject]
+    // The story id is an existing storage namespace, not the identity of the visible project.
+    func scoped(to project: ExpeditionProject) -> Self {
+        var result = self
+        result.title = project.title
+        result.subtitle = project.summary
+        result.goal = project.deliverable
+        let ids = Set(project.chapters)
+        result.chapters = chapters.filter { ids.contains($0.id) }
+        let acts = overview?.acts.compactMap { act -> ExpeditionAct? in
+            let members = act.chapters.filter(ids.contains)
+            guard !members.isEmpty else { return nil }
+            return ExpeditionAct(id: act.id, title: act.title, symbol: act.symbol, summary: act.summary, outcome: act.outcome, chapters: members)
+        } ?? []
+        result.overview = ExpeditionOverview(question: project.headline, summary: project.summary, boundary: project.boundary, acts: acts)
+        return result
+    }
     static let current: Self? = {
         guard let url = TabletMission.bundledURL("/content/missions/space-expedition.json"),
               let data = try? Data(contentsOf: url), let story = try? JSONDecoder().decode(Self.self, from: data), story.schemaVersion == 1 else { return nil }
@@ -28,12 +45,17 @@ struct Expedition: Decodable {
     func draftKey(_ chapter: ExpeditionChapter) -> String { "\(id):draft:\(chapter.id)" }
     // Review is a view selection, never a mutation of the completion cursor.
     @MainActor func canVisit(_ node: TabletMissionNode, in chapter: ExpeditionChapter, mission: TabletMission, store: LearningStore) -> Bool {
-        if SimulatorCourseReview.enabled { return chapter.refs.contains(node.ref) }
+        guard chapters.contains(where: { $0.id == chapter.id }), chapter.refs.contains(node.ref) else { return false }
+        if SimulatorCourseReview.enabled { return true }
         if (try? store.document(receiptKey(chapter), as: ExpeditionReceipt.self)) != nil { return true }
         guard currentChapter(store: store)?.id == chapter.id,
               let index = chapter.refs.firstIndex(of: node.ref) else { return false }
         return index <= chapter.resumeLessonIndex(mission: mission, store: store)
     }
+}
+struct ExpeditionProject: Decodable, Identifiable {
+    let id: String; let title: String; let kind: String; let headline: String; let summary: String
+    let deliverable: String; let boundary: String; let coverChapter: String; let chapters: [String]
 }
 struct ExpeditionOverview: Decodable {
     let question: String; let summary: String; let boundary: String

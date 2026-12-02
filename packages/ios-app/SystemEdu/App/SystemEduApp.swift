@@ -64,10 +64,6 @@ struct SystemEduApp: App {
         if scenario == "open-catalog" { return } // No synthetic completions or receipts.
         if scenario == "mars-brief" {
             guard let start = story.chapters.firstIndex(where: { $0.projectBrief != nil }) else { return }
-            for chapter in story.chapters.prefix(start) {
-                try store.saveDocument(ExpeditionReceipt(storyId: story.id, chapterId: chapter.id, title: chapter.delivery.title, profile: profile,
-                    work: ExpeditionDraft(), sources: [], submittedAt: Date(), reviewStatus: "Synthetic navigation fixture"), key: story.receiptKey(chapter), immutable: true)
-            }
             var draft = ExpeditionDraft(); draft.briefingSeen = true
             try store.saveDocument(draft, key: story.draftKey(story.chapters[start]))
             return

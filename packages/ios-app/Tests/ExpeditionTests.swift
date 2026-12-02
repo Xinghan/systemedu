@@ -250,6 +250,29 @@ final class ExpeditionTests: XCTestCase {
             XCTAssertEqual(story.currentChapter(store: try LearningStore(url: url))?.id, next)
         }
     }
+    func testIndependentProjectStartsAndOriginalRecordKeys() throws {
+        let raw = try XCTUnwrap(Expedition.current), mission = try XCTUnwrap(TabletMission.current)
+        let (store, _) = try database()
+        XCTAssertEqual(raw.projects.map(\.id), ["planet-observation", "mars-rover"])
+        let sky = raw.scoped(to: raw.projects[0]), rover = raw.scoped(to: raw.projects[1])
+        XCTAssertEqual([sky, rover].map { $0.chapters.flatMap(\.refs).count }, [33, 87])
+        XCTAssertEqual((sky.chapters + rover.chapters).map(\.id), raw.chapters.map(\.id))
+        XCTAssertEqual(sky.currentChapter(store: store)?.id, "first-contact")
+        let first = try XCTUnwrap(rover.currentChapter(store: store)), node = try XCTUnwrap(first.nodes(mission).first)
+        XCTAssertEqual(first.id, "mission-design")
+        XCTAssertTrue(rover.canVisit(node, in: first, mission: mission, store: store))
+        let profile = CrewProfile(name: "Fixture", role: raw.roles[0], avatar: nil)
+        let receipt = ExpeditionReceipt(storyId: raw.id, chapterId: first.id, title: first.title, profile: profile,
+            work: ExpeditionDraft(), sources: [], submittedAt: Date(), reviewStatus: "fixture")
+        try store.saveDocument(receipt, key: raw.receiptKey(first), immutable: true)
+        var draft = ExpeditionDraft(); draft.lessonIndex = 2
+        try store.saveDocument(draft, key: raw.draftKey(first))
+        XCTAssertEqual(try store.document(rover.receiptKey(first), as: ExpeditionReceipt.self)?.id, receipt.id)
+        XCTAssertEqual(try store.document(rover.draftKey(first), as: ExpeditionDraft.self)?.lessonIndex, 2)
+        XCTAssertEqual(rover.currentChapter(store: store)?.id, "mechanics")
+        XCTAssertEqual(sky.currentChapter(store: store)?.id, "first-contact")
+        XCTAssertFalse(sky.canVisit(node, in: first, mission: mission, store: store))
+    }
     func testBridgeContinuationRequiresSavedCompletionAndRunsOnlyOnce() throws {
         let (store, url) = try database(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let mission = try XCTUnwrap(TabletMission.current), node = mission.research[0]

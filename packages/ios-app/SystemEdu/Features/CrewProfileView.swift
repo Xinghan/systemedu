@@ -55,7 +55,7 @@ struct CrewProfileView: View {
     }
     private var details: some View {
         VStack(alignment: .leading, spacing: 22) {
-            Text("星际远航 / CREW FILE").font(.caption.bold()).tracking(2).foregroundStyle(profile.role.crewAccent)
+            Text(story.title + " / CREW FILE").font(.caption.bold()).tracking(2).foregroundStyle(profile.role.crewAccent)
             VStack(alignment: .leading, spacing: 8) {
                 Text(profile.name).font(.system(size: 36, weight: .bold)).accessibilityIdentifier("crew-profile-name")
                 Text(profile.role.title).font(.title3.bold()).foregroundStyle(profile.role.crewAccent)

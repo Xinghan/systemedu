@@ -98,6 +98,15 @@ def chapter_readings(source, chapter):
 
 def export_expedition(repo, out, mission, asset):
     story = json.loads((repo / 'packages/ios-app/content/space-expedition.json').read_text())
+    projects = json.loads((repo / 'packages/ios-app/content/space-projects.json').read_text())
+    chapter_ids = [chapter['id'] for chapter in story['chapters']]
+    grouped = [chapter for project in projects for chapter in project['chapters']]
+    if (not projects or len({p['id'] for p in projects}) != len(projects) or
+            grouped != chapter_ids or len(set(grouped)) != len(grouped) or
+            any(p['coverChapter'] not in p['chapters'] for p in projects)):
+        raise ValueError('Project homes must partition the original ordered chapters exactly once')
+    story['projects'] = projects
+    positions = {chapter: (p['title'], i) for p in projects for i, chapter in enumerate(p['chapters'], 1)}
     refs = [ref for chapter in story['chapters'] for ref in chapter['refs']]
     expected = {n['ref'] for n in mission['micro'] + mission['nodes'] + mission['research']}
     if len(refs) != len(set(refs)) or set(refs) != expected:
@@ -140,7 +149,8 @@ def export_expedition(repo, out, mission, asset):
             path = out / node['path'].lstrip('/')
             lesson = json.loads(path.read_text())
             lesson['expedition'] = dict(chapterId=chapter['id'], chapterTitle=chapter['title'],
-                chapterNumber=chapter_index + 1, act=chapter['act'], image=chapter['image'],
+                chapterNumber=chapter_index + 1, projectTitle=positions[chapter['id']][0],
+                projectStage=positions[chapter['id']][1], act=chapter['act'], image=chapter['image'],
                 arrival=chapter['arrival'], actions=chapter.get('actions', []),
                 outcome=chapter['delivery']['title'], step=step + 1, total=len(chapter['refs']),
                 commanderImage=story['commanderImage'])

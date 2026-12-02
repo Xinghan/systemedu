@@ -202,8 +202,8 @@ struct CrewIdentityView: View {
     }
     private var portrait: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("星际远航 / 入队登记").font(.caption.weight(.semibold)).tracking(3).foregroundStyle(Color.expeditionGold)
-            Text(existing == nil ? "这一次，\n你在故事里。" : "你的远航身份").font(.system(size: 38, weight: .bold)).lineSpacing(6)
+            Text(story.title + " / 入队登记").font(.caption.weight(.semibold)).tracking(3).foregroundStyle(Color.expeditionGold)
+            Text(existing == nil ? (story.overview?.question ?? story.title) : "你的远航身份").font(.system(size: 38, weight: .bold)).lineSpacing(6)
             ZStack {
                 RoundedRectangle(cornerRadius: 28).fill(Color.expeditionPanel)
                 if let image = avatar.flatMap(UIImage.init(data:)) {

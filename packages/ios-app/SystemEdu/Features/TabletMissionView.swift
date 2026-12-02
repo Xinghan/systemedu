@@ -14,20 +14,6 @@ private enum ExpeditionFilmIntent {
 struct TabletMissionView: View {
     @ObservedObject var store: LearningStore
     let mission: TabletMission
-    var onExit: () -> Void = {}
-    var body: some View {
-        if let story = Expedition.current {
-            ExpeditionJourneyView(store: store, mission: mission, story: story, onExit: onExit)
-        } else {
-            ContentUnavailableView("远航资料暂时未准备好", systemImage: "shippingbox", description: Text("请重新安装完整的本地资源包。"))
-                .overlay(alignment: .topLeading) { Button("我的项目", action: onExit).padding() }
-        }
-    }
-}
-
-private struct ExpeditionJourneyView: View {
-    @ObservedObject var store: LearningStore
-    let mission: TabletMission
     let story: Expedition
     let onExit: () -> Void
     @State private var profile: CrewProfile?
@@ -41,11 +27,11 @@ private struct ExpeditionJourneyView: View {
     @State private var routeMap = false
     @State private var selectedReview: (ExpeditionChapter, TabletMissionNode)?
     @State private var error: String?
+    @State private var showOverview = false
     @State private var archive = false
     @State private var receipt: ExpeditionReceipt?
     private var chapter: ExpeditionChapter? {
-        if SimulatorCourseReview.enabled, let start = story.chapters.first(where: { $0.projectBrief != nil }) { return start }
-        return story.currentChapter(store: store)
+        story.currentChapter(store: store)
     }
     private var receipts: [ExpeditionReceipt] { story.chapters.compactMap { try? store.document(story.receiptKey($0), as: ExpeditionReceipt.self) } }
     var body: some View {
@@ -55,7 +41,7 @@ private struct ExpeditionJourneyView: View {
                 if loaded {
                     if profile == nil { CrewIdentityView(story: story, onConfirm: saveProfile) }
                     else if let receipt {
-                        ExpeditionReceiptView(receipt: receipt, handoff: story.chapters.first { $0.id == receipt.chapterId }?.handoff ?? "", onContinue: { self.receipt = nil },
+                        ExpeditionReceiptView(receipt: receipt, handoff: receipt.chapterId == story.chapters.last?.id ? "本项目已完成。保存这份作品，交给另一位同学按你的记录复查。" : (story.chapters.first { $0.id == receipt.chapterId }?.handoff ?? ""), onContinue: { self.receipt = nil },
                             completionFilm: story.completionFilms?[receipt.chapterId],
                             nextChapterTitle: chapter?.title)
                     } else if let chapter { chapterHome(chapter) }
@@ -98,13 +84,14 @@ private struct ExpeditionJourneyView: View {
                 }
                     .preferredColorScheme(.dark)
             }
+            .sheet(isPresented: $showOverview) { ExpeditionOverviewSheet(story: story) }
             .sheet(isPresented: $archive) {
                 NavigationStack {
                     List(receipts) { receipt in
                         NavigationLink { ExpeditionReceiptView(receipt: receipt, handoff: "", onContinue: nil, completionFilm: story.completionFilms?[receipt.chapterId]) } label: {
                             HStack { CrewAvatar(profile: receipt.profile); VStack(alignment: .leading, spacing: 5) { Text(receipt.title); Text("\(receipt.profile.name) · \(receipt.work.artifacts.count) 份材料").font(.caption).foregroundStyle(.secondary) } }
                         }
-                    }.navigationTitle("我的远航作品")
+                    }.navigationTitle(story.title + " · 我的作品")
                         .overlay { if receipts.isEmpty { ContentUnavailableView("第一份作品正在等你", systemImage: "camera", description: Text("完成当前任务，作品会自动放在这里。")) } }
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { archive = false } } }
                 }
@@ -122,10 +109,10 @@ private struct ExpeditionJourneyView: View {
     private var header: some View {
         HStack(spacing: 16) {
             Button(action: onExit) { Label("我的项目", systemImage: "chevron.left") }.accessibilityIdentifier("ipad-exit-project")
-            Text("/  星际远航").foregroundStyle(.white.opacity(0.5))
+            Text("/  " + story.title).foregroundStyle(.white.opacity(0.5))
             Spacer()
-            Button { replayOpening() } label: { Label("项目介绍", systemImage: "play.rectangle") }
-                .accessibilityIdentifier("expedition-project-film")
+            Button { showOverview = true } label: { Label("项目总览", systemImage: "rectangle.on.rectangle") }
+                .accessibilityIdentifier("expedition-project-overview")
             if let profile {
                 Button { routeMap = true } label: { Label("任务地图", systemImage: "map") }.accessibilityIdentifier("expedition-route-map")
                 Button { archive = true } label: { Label("\(receipts.count) 份作品", systemImage: "tray.full") }.accessibilityIdentifier("expedition-archive")
@@ -148,13 +135,13 @@ private struct ExpeditionJourneyView: View {
         }
     }
     private var finish: some View {
-        VStack(spacing: 24) { CrewAvatar(profile: profile, size: 120); Text("\(profile?.name ?? "队员")，远航档案已交接。").font(.largeTitle.bold()); Text("14 章的作品，都留在你的名字之下。").foregroundStyle(.white.opacity(0.7)); Button("回看我的作品") { archive = true }.buttonStyle(.borderedProminent) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        VStack(spacing: 24) { CrewAvatar(profile: profile, size: 120); Text("\(profile?.name ?? "队员")，远航档案已交接。").font(.largeTitle.bold()); Text("\(story.title)的 \(story.chapters.count) 份阶段作品都已保存。").foregroundStyle(.white.opacity(0.7)); Button("回看我的作品") { archive = true }.buttonStyle(.borderedProminent) }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     private func saveProfile(_ value: CrewProfile) {
         do {
             let first = profile == nil
             try store.saveDocument(value, key: CrewProfile.key); profile = value; editProfile = false
-            if first { filmIntent = .opening; film = story.films.first { $0.id == story.openingFilmId } }
+            if first && story.chapters.first?.id == "first-contact" { filmIntent = .opening; film = story.films.first { $0.id == story.openingFilmId } }
         } catch { self.error = error.localizedDescription }
     }
     private func advance(_ chapter: ExpeditionChapter, draft: ExpeditionDraft, allRead: Bool) {
@@ -183,10 +170,6 @@ private struct ExpeditionJourneyView: View {
     }
     private var filmContinueTitle: String {
         switch filmIntent { case .chapter: return "进入任务"; case .opening, .replay: return "返回任务中心" }
-    }
-    private func replayOpening() {
-        filmIntent = .replay; continueAfterFilm = false
-        film = story.films.first { $0.id == story.openingFilmId }
     }
     private func openNode(_ chapter: ExpeditionChapter, _ node: TabletMissionNode) {
         guard story.canVisit(node, in: chapter, mission: mission, store: store) else { return }
@@ -245,7 +228,7 @@ private struct ExpeditionLessonView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Button { dismiss() } label: { Label("项目首页", systemImage: "chevron.left").font(.subheadline).frame(minHeight: 44) }
+                Button { dismiss() } label: { Label(story.title + " · 总览", systemImage: "chevron.left").font(.subheadline).frame(minHeight: 44) }
                     .accessibilityIdentifier("ipad-lesson-back")
                 VStack(alignment: .leading, spacing: 5) {
                     Text(node.title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
@@ -255,7 +238,7 @@ private struct ExpeditionLessonView: View {
                 }
                 Spacer(minLength: 8)
                 Menu {
-                    Button("项目介绍") { replay(story.films.first { $0.id == story.openingFilmId }) }
+                    Button("远航队介绍") { replay(story.films.first { $0.id == story.openingFilmId }) }
                     Button("本章开场") { replay(story.films.first { $0.id == chapter.filmId }) }
                     if let summary = story.lessonCompletionFilms?[node.ref] { Button("本节总结") { replay(summary) } }
                     if archived, let closing = story.completionFilms?[chapter.id] { Button("本章收尾") { replay(closing) } }
@@ -401,7 +384,7 @@ private struct ExpeditionRouteMap: View {
                         }.padding(.vertical, 4)
                     }
                 }
-            }.navigationTitle("远航任务地图").navigationBarTitleDisplayMode(.inline)
+            }.navigationTitle(story.title + " · 任务地图").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("关闭") { dismiss() }.accessibilityIdentifier("expedition-close-map") } }
                 .task {
                     if let chapter = story.chapters.first(where: { $0.refs.contains(selectedRef ?? "") }) ?? story.currentChapter(store: store) { expanded.insert(chapter.id) }

@@ -9,8 +9,8 @@ final class TabletMissionTests: XCTestCase {
         if let cameraEndpoint { app.launchEnvironment["SYSTEMEDU_TEST_CAMERA_ENDPOINT"] = cameraEndpoint }
         app.launch(); return app
     }
-    @MainActor private func enter(_ app: XCUIApplication) {
-        XCTAssertTrue(app.buttons["ipad-project-space"].waitForExistence(timeout: 20)); app.buttons["ipad-project-space"].tap()
+    @MainActor private func enter(_ app: XCUIApplication, project: String = "planet-observation") {
+        XCTAssertTrue(app.buttons["ipad-project-" + project].waitForExistence(timeout: 20)); app.buttons["ipad-project-" + project].tap()
     }
     @MainActor func testOpenCatalogPreviewAllowsLateChapterWithoutAnyReceipt() {
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -23,7 +23,7 @@ final class TabletMissionTests: XCTestCase {
         let count = app.staticTexts["catalog-count"]
         XCTAssertTrue(count.waitForExistence(timeout: 10))
         XCTAssertEqual(count.label, "58 项")
-        app.buttons["ipad-home-projects"].tap(); enter(app)
+        app.buttons["ipad-home-projects"].tap(); enter(app, project: "mars-rover")
         XCTAssertTrue(app.staticTexts["expedition-project-brief"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["expedition-archive"].label, "0 份作品")
         let finalChapter = app.buttons["expedition-preview-delivery"]
@@ -42,7 +42,11 @@ final class TabletMissionTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["SYSTEMEDU_TEST_STORE"] = UUID().uuidString
         app.launchEnvironment["SYSTEMEDU_TEST_EXPEDITION"] = "mars-brief"
-        app.launch(); enter(app)
+        app.launch(); enter(app, project: "mars-rover")
+        XCTAssertEqual(app.staticTexts["project-home-title"].label, "火星车")
+        XCTAssertEqual(app.staticTexts["expedition-overview-question"].label, "造一辆火星车，挑战模拟火星地形")
+        XCTAssertEqual(app.buttons["expedition-archive"].label, "0 份作品")
+        capture("rover-project-home")
         let start = app.buttons["expedition-continue"]
         XCTAssertTrue(start.waitForExistence(timeout: 15))
         for _ in 0..<4 where !start.isHittable { app.swipeUp() }
@@ -53,7 +57,7 @@ final class TabletMissionTests: XCTestCase {
         XCTAssertTrue(rubric.isHittable)
         capture("mars-chapter-rubric")
         // Re-enter at the top; a fast scroll can leave the button under the sticky header.
-        app.terminate(); app.launch(); enter(app)
+        app.terminate(); app.launch(); enter(app, project: "mars-rover")
         let resume = app.buttons["expedition-continue"]
         XCTAssertTrue(resume.waitForExistence(timeout: 12))
         resume.tap()
@@ -564,13 +568,12 @@ final class TabletMissionTests: XCTestCase {
         XCTAssertTrue(app.webViews.firstMatch.staticTexts["选择一段可能包含亮度下降的观测"].waitForExistence(timeout: 20))
         capture("delivery-return-can-review-earlier-nodes")
     }
-    @MainActor func testProjectFilmReplayAndPersistentReviewNavigation() {
+    @MainActor func testProjectOverviewAndPersistentReviewNavigation() {
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = navigationApp("stale-cursor"); enter(app)
-        app.buttons["expedition-project-film"].tap()
-        XCTAssertTrue(app.buttons["ipad-close-film"].waitForExistence(timeout: 10))
-        capture("project-introduction-replay")
-        app.buttons["ipad-close-film"].tap()
+        app.buttons["expedition-project-overview"].tap()
+        XCTAssertTrue(app.navigationBars["行星观测 · 项目总览"].waitForExistence(timeout: 10))
+        app.buttons["完成"].tap()
         app.buttons["expedition-continue"].tap()
         let heading = app.staticTexts["expedition-lesson-title"]
         XCTAssertTrue(heading.waitForExistence(timeout: 20))
@@ -622,7 +625,7 @@ final class TabletMissionTests: XCTestCase {
         let heading = app.staticTexts["expedition-lesson-title"]
         XCTAssertTrue(heading.waitForExistence(timeout: 15))
         let original = heading.label
-        for title in ["项目介绍", "本章开场"] {
+        for title in ["远航队介绍", "本章开场"] {
             app.buttons["expedition-lesson-films"].tap()
             app.buttons[title].tap()
             XCTAssertTrue(app.buttons["ipad-close-film"].waitForExistence(timeout: 10))
@@ -723,7 +726,8 @@ final class TabletMissionTests: XCTestCase {
         let app = navigationApp("chapter-endings"); enter(app)
         let chapters = ["星光为什么变暗了", "整理来自望远镜的数据", "寻找重复出现的节奏", "调查其他可能的解释", "让新数据检验预测", "把研究交给下一位队员", "为近距离探测制定计划", "让设计站得稳", "造出第一辆原型车", "让车看懂脚下的地面", "把判断接到行动上", "完成一次有记录的远征", "把你的发现交给下一班"]
         for (index, title) in chapters.enumerated() {
-            let heading = app.staticTexts["expedition-chapter-title"]
+            if index == 6 { app.buttons["ipad-exit-project"].tap(); enter(app, project: "mars-rover") }
+            let heading = app.staticTexts[index == 6 ? "expedition-project-brief" : "expedition-chapter-title"]
             XCTAssertTrue(heading.waitForExistence(timeout: 15)); XCTAssertEqual(heading.label, title)
             app.buttons["expedition-continue"].tap()
             finishCurrentLesson(app, finalStep: true, dismissSummary: false)
@@ -745,14 +749,14 @@ final class TabletMissionTests: XCTestCase {
             let next = app.buttons["expedition-next-chapter"]
             XCTAssertTrue(next.waitForExistence(timeout: 15), title)
             XCTAssertFalse(app.buttons["ipad-close-film"].exists, "Submitting must not repeat the summary")
-            if index + 1 < chapters.count { XCTAssertTrue(next.label.contains(chapters[index + 1])) }
+            if index != 5 && index + 1 < chapters.count { XCTAssertTrue(next.label.contains(chapters[index + 1])) }
             for _ in 0..<12 { if next.isHittable { break }; app.swipeUp() }
             if [0, 5, 12].contains(index) { capture("chapter-\(index + 2)-handoff") }
             next.tap()
         }
         let finished = app.staticTexts["Navigation QA，远航档案已交接。"]
         XCTAssertTrue(finished.waitForExistence(timeout: 15)); capture("all-chapters-finished")
-        app.terminate(); app.launch(); enter(app)
+        app.terminate(); app.launch(); enter(app, project: "mars-rover")
         XCTAssertTrue(finished.waitForExistence(timeout: 15))
     }
 

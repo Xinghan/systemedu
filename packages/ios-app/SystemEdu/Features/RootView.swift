@@ -152,13 +152,12 @@ private struct TabletHomeView: View {
     @ObservedObject var store: LearningStore
     let mission: TabletMission
     @State private var area: TabletHomeArea = .projects
-    @State private var inProject = false
+    @State private var selection: ExpeditionProject?
     private var tint: Color { .projectAccent(mission.home.accentHex) }
-    private var progress: Int { mission.allNodes.filter { mission.isRead($0, records: store.records) }.count }
 
     var body: some View {
-        if inProject {
-            TabletMissionView(store: store, mission: mission, onExit: { area = .projects; inProject = false })
+        if let selection, let story = Expedition.current {
+            TabletMissionView(store: store, mission: mission, story: story.scoped(to: selection), onExit: { area = .projects; self.selection = nil }).id(selection.id)
         } else {
             VStack(spacing: 0) {
                 HStack(spacing: 24) {
@@ -185,35 +184,32 @@ private struct TabletHomeView: View {
                             VStack(alignment: .leading, spacing: 26) {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(area.rawValue).font(.largeTitle.bold()).accessibilityIdentifier("ipad-home-title")
-                                    Text(area == .projects ? "从一个好奇的问题，走向自己的发现。" : "选择一个项目，开始一段探索。")
+                                    Text(area == .projects ? "选一个你想做的项目。两个项目都可以直接开始。" : "选择一个项目，开始一段探索。")
                                         .font(.title3).foregroundStyle(Color.quiet)
                                 }
-                                Button { inProject = true } label: {
-                                    VStack(alignment: .leading, spacing: 0) {
-                                        Color.clear.frame(height: 270)
-                                            .overlay { BundledMissionImage(path: Expedition.current?.chapters.first?.image ?? mission.homeImage) }.clipped()
-                                            .overlay(alignment: .bottomLeading) {
-                                                VStack(alignment: .leading, spacing: 8) {
-                                                    Text("太空科技").font(.subheadline.weight(.semibold))
-                                                    Text(mission.title).font(.system(size: 38, weight: .bold))
-                                                }.foregroundStyle(.white).padding(26).frame(maxWidth: .infinity, alignment: .leading)
-                                                    .background(LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom))
-                                            }
-                                        VStack(alignment: .leading, spacing: 18) {
-                                            Text("拍下第一张星球照片，寻找远方的行星，设计自己的探测任务。")
-                                                .font(.title3).foregroundStyle(Color.forest)
-                                            HStack {
-                                                Label("14 章 · 一次完整远航", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-                                                Spacer()
-                                                Label("进入项目", systemImage: "arrow.right").fontWeight(.semibold).foregroundStyle(tint)
-                                            }.font(.subheadline).foregroundStyle(Color.quiet)
-                                            if progress > 0 {
-                                                Text("课堂阅读与作品各自保存 · 进入后继续当前任务").font(.caption).foregroundStyle(Color.quiet)
-                                            }
-                                        }.padding(24)
-                                    }.background(.white, in: RoundedRectangle(cornerRadius: 24))
-                                        .clipShape(RoundedRectangle(cornerRadius: 24))
-                                }.buttonStyle(.plain).accessibilityIdentifier("ipad-project-space")
+                                if let story = Expedition.current {
+                                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 20)], alignment: .leading, spacing: 20) {
+                                        ForEach(story.projects) { project in
+                                            Button { selection = project } label: {
+                                                VStack(alignment: .leading, spacing: 0) {
+                                                    BundledMissionImage(path: story.chapters.first { $0.id == project.coverChapter }?.image ?? mission.homeImage).frame(height: 165)
+                                                    VStack(alignment: .leading, spacing: 10) {
+                                                        Text(project.kind).font(.caption.bold()).foregroundStyle(tint)
+                                                        Text(project.title).font(.largeTitle.bold())
+                                                        Text(project.headline).font(.headline)
+                                                        Divider()
+                                                        HStack {
+                                                            Text("\(project.chapters.count) 个阶段"); Spacer()
+                                                            Label("进入项目", systemImage: "arrow.right")
+                                                        }.font(.subheadline.weight(.semibold)).foregroundStyle(tint)
+                                                    }.padding(20)
+                                                }.background(.white).clipShape(RoundedRectangle(cornerRadius: 20))
+                                            }.buttonStyle(.plain).accessibilityIdentifier("ipad-project-" + project.id)
+                                        }
+                                    }
+                                } else {
+                                    ContentUnavailableView("项目资料未加载", systemImage: "shippingbox", description: Text("请检查本机课程资源包。"))
+                                }
 
                             }.padding(32).frame(maxWidth: 1080).frame(maxWidth: .infinity)
                         }.background(Color(white: 0.96)).toolbar(.hidden, for: .navigationBar)

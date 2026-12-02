@@ -10,7 +10,7 @@ export interface CourseLesson {
   lab_url?: string; response_prompts?: { title: string; hint?: string; example?: string; fields: {id: string; label: string; type: string; options?: string[]; placeholder?: string}[] }[]
   course_position?: { course: string; stage: string; number: number; total: number }
   mission_brief?: { speaker: string; message: string }
-  expedition?: { chapterId: string; chapterTitle: string; chapterNumber: number; act: string; image: string; arrival: string; actions: string[]; outcome: string; step: number; total: number; commanderImage: string; entryChecks?: string[] }
+  expedition?: { chapterId: string; chapterTitle: string; chapterNumber: number; projectTitle?: string; projectStage?: number; act: string; image: string; arrival: string; actions: string[]; outcome: string; step: number; total: number; commanderImage: string; entryChecks?: string[] }
   expeditionReading?: { lesson: string; assignment: string; checks: string[]; concepts?: Record<string, {title:string; K1:string; K3:string}> }
   learning_output?: string
   accentHex?: string
