@@ -14,7 +14,7 @@ final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
         guard !path.contains("\\"), !path.contains("\0"), !path.split(separator: "/").contains("..") else { throw AssetError.forbidden }
         let base = root.resolvingSymlinksInPath().standardizedFileURL
         let target = base.appendingPathComponent(String(path.dropFirst())).resolvingSymlinksInPath().standardizedFileURL
-        guard target.path.hasPrefix(base.path + "/"), ["html","js","css","json","glb","gltf","bin","wasm","png","jpg","jpeg","webp","svg","woff2","woff","ttf","txt","md","mp3","m4a","wav","mp4","vtt","pdf","csv","ipynb","py","scad","stl","zip"].contains(target.pathExtension) else { throw AssetError.forbidden }
+        guard target.path.hasPrefix(base.path + "/"), ["html","js","mjs","css","json","glb","gltf","bin","wasm","png","jpg","jpeg","webp","svg","woff2","woff","ttf","txt","md","mp3","m4a","wav","mp4","vtt","pdf","csv","ipynb","py","scad","stl","zip"].contains(target.pathExtension) else { throw AssetError.forbidden }
         guard FileManager.default.fileExists(atPath: target.path) else { throw AssetError.missing }
         return target
     }
@@ -24,7 +24,7 @@ final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
             guard let url = urlSchemeTask.request.url, urlSchemeTask.request.httpMethod == "GET" else { throw AssetError.forbidden }
             let file = try Self.resolve(url, root: root)
             let data = try Data(contentsOf: file, options: .mappedIfSafe)
-            let special = ["js": "text/javascript", "css": "text/css", "glb": "model/gltf-binary", "woff2": "font/woff2"]
+            let special = ["js": "text/javascript", "mjs": "text/javascript", "css": "text/css", "glb": "model/gltf-binary", "woff2": "font/woff2"]
             let mime = special[file.pathExtension] ?? UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
             // Fetch consumers (including GLTFLoader) need a real success status;
             // a plain URLResponse yields status 0 and response.ok == false.

@@ -65,6 +65,45 @@ final class TabletMissionTests: XCTestCase {
         if film.waitForExistence(timeout: 2) { film.tap() }
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15))
     }
+    @MainActor func testMarsLandingLabRendersBrakesAndRestoresTouchdown() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = navigationApp("mars-brief")
+        enter(app, project: "mars-rover")
+        app.buttons["expedition-continue"].tap()
+        let web = app.webViews.firstMatch
+        let entry = web.buttons["进入实验：把探测器稳稳送下去"]
+        let activities = web.buttons["动画与互动"]
+        XCTAssertTrue(activities.waitForExistence(timeout: 20))
+        activities.tap()
+        XCTAssertTrue(entry.waitForExistence(timeout: 20))
+        if !entry.isHittable { web.swipeUp() }
+        entry.tap()
+        let start = web.buttons["开始下降"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        let enabled = NSPredicate(format: "enabled == true")
+        let ready = XCTNSPredicateExpectation(predicate: enabled, object: start)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed, "The HTML shell alone is not a working landing lab")
+        let mode = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "互动 3D", "精细 2D")).firstMatch
+        XCTAssertTrue(mode.exists)
+        capture("landing-lab-ready")
+        start.tap()
+        web.switches["开启制动"].tap()
+        let release = web.switches["松开制动"]
+        XCTAssertTrue(release.exists)
+        release.tap()
+        let impact = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "落地速度 ", "m/s")).firstMatch
+        XCTAssertTrue(impact.waitForExistence(timeout: 50))
+        XCTAssertTrue(web.buttons["再试一次"].isEnabled)
+        let impactText = impact.label
+        capture("landing-lab-touchdown")
+        web.buttons["关闭面板"].tap()
+        activities.tap()
+        XCTAssertTrue(entry.waitForExistence(timeout: 12)); entry.tap()
+        let attempt = web.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND (label CONTAINS %@ OR label CONTAINS %@)", "m/s", "落地有点快", "柔和着陆")).firstMatch
+        XCTAssertTrue(attempt.waitForExistence(timeout: 20))
+        attempt.tap()
+        XCTAssertEqual(impact.label, impactText)
+    }
     @MainActor private func join(_ app: XCUIApplication) {
         let name = app.textFields["crew-name"]; XCTAssertTrue(name.waitForExistence(timeout: 10)); name.tap(); name.typeText("Starling")
         app.buttons["crew-role-engineer"].tap()

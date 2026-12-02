@@ -5,6 +5,22 @@ import SQLite3
 
 @MainActor
 final class LocalLearningTests: XCTestCase {
+    func testWebKitCanImportBundledLandingModel() async throws {
+        let root = try XCTUnwrap(Bundle.main.url(forResource: "WebRuntime", withExtension: nil))
+        let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(AssetSchemeHandler(root: root), forURLScheme: "systemedu")
+        let view = WKWebView(frame: .zero, configuration: config)
+        let loaded = expectation(description: "local page loaded")
+        let observer = PageObserver(loaded: loaded)
+        view.navigationDelegate = observer
+        view.load(URLRequest(url: URL(string: "systemedu://bundle/index.html")!))
+        await fulfillment(of: [loaded], timeout: 20)
+        let height = try await view.callAsyncJavaScript("""
+            const model = await import('systemedu://bundle/project-lines/space-exploration/_shared/models.mjs');
+            return model.stepLander(model.newLander(), false).height;
+            """, arguments: [:], in: nil, contentWorld: .page) as? Double
+        XCTAssertLessThan(try XCTUnwrap(height), 60)
+    }
     func testWebKitCanFetchBundledGLBWithSuccessfulStatus() async throws {
         let root = try XCTUnwrap(Bundle.main.url(forResource: "WebRuntime", withExtension: nil))
         let config = WKWebViewConfiguration()
