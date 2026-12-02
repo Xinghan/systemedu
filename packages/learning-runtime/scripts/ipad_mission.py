@@ -87,9 +87,11 @@ def chapter_readings(source, chapter):
     if pack['chapterId'] != chapter['id'] or list(rows) != chapter['refs']:
         raise ValueError(f"Reading pack does not match chapter order: {name}")
     for ref, row in rows.items():
-        if (not {'lesson', 'assignment'} <= set(row) <= {'lesson', 'assignment', 'concepts', 'brief'} or
+        if (not {'lesson', 'assignment'} <= set(row) <= {'lesson', 'assignment', 'concepts', 'brief', 'sourceNote'} or
                 not all(isinstance(row[x], str) and row[x].strip() for x in ('lesson','assignment'))):
             raise ValueError(f"Incomplete expedition reading: {ref}")
+        if 'sourceNote' in row and not (isinstance(row['sourceNote'], str) and row['sourceNote'].strip()):
+            raise ValueError(f"Invalid source reading note: {ref}")
         if 'learnerChecks' in chapter or 'brief' in row:
             brief = row.get('brief', {})
             if (set(brief) != {'firstMove', 'result'} or

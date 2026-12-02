@@ -5,6 +5,8 @@ export interface Theory { theory_id: string; aliases?: string[]; title: string; 
 export interface Slide { slide_id?: string; title: string; kind?: string; body_markdown?: string; audio_script?: string; audio_path?: string; payload?: Record<string, unknown> }
 export type LessonBrief = { firstMove: string; result: string }
 export interface CourseLesson {
+  /** The original textbook is part of the main reading sequence in the Mars guided edition. */
+  sourceLesson?: string
   course_id: string; content_version: string; module_id: string; title: string; core_question?: string; lesson: string; assignment: string; asset_base: string
   resources: Resource[]; theories: Theory[]; slides: Slide[]; interactions: Interaction[]; external_resources?: Record<string, Resource[]>
   foundations?: {id: string; title: string; body_markdown: string}[]; assessments?: {id: string; title: string; questions: Exercise[]}[]; downloads?: Resource[]
@@ -12,7 +14,7 @@ export interface CourseLesson {
   course_position?: { course: string; stage: string; number: number; total: number }
   mission_brief?: { speaker: string; message: string }
   expedition?: { chapterId: string; chapterTitle: string; chapterNumber: number; projectTitle?: string; projectStage?: number; act: string; image: string; arrival: string; actions: string[]; outcome: string; step: number; total: number; commanderImage: string; entryChecks?: string[]; brief?: LessonBrief }
-  expeditionReading?: { lesson: string; assignment: string; checks: string[]; brief?: LessonBrief; concepts?: Record<string, {title:string; K1:string; K3:string}> }
+  expeditionReading?: { lesson: string; assignment: string; checks: string[]; brief?: LessonBrief; sourceNote?: string; concepts?: Record<string, {title:string; K1:string; K3:string}> }
   learning_output?: string
   accentHex?: string
   content_revision?: string
@@ -30,6 +32,7 @@ export function selectCourseReading(base: CourseLesson, inExpedition: boolean): 
       t.level_bodies?.map(level => ({...level, body_markdown: level.level === 'K1' ? card.K1 : level.level === 'K3' ? card.K3 : level.body_markdown})) }
   }) : base.theories
   return { ...base, theories, lesson: reading.lesson, assignment: reading.assignment,
+    ...(reading.brief ? { sourceLesson: base.sourceLesson ?? base.lesson } : {}),
     expedition: { ...base.expedition, entryChecks: reading.checks, brief: reading.brief } }
 }
 export async function loadLesson(activity: string, inExpedition = false): Promise<CourseLesson> {

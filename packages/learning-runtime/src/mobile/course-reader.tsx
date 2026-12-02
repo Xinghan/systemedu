@@ -8,7 +8,7 @@ import 'katex/dist/katex.min.css'
 import { setClassroomImmersive, type Snapshot } from '../host'
 import { assetURL, type CourseLesson, type Exercise, type Slide, type Interaction } from '../content'
 import { receiveCourseArtifact } from '../course-artifacts'
-import { readingPages, restoreReadingPage } from './reading-pages'
+import { courseReadingPages, readingPages, restoreReadingPage, type ReadingPage } from './reading-pages'
 import { useTabletSwipe } from './tablet-swipe'
 import { Q3Observations } from './q3-observations'
 import { Pager, Sheet } from './primitives'
@@ -19,7 +19,7 @@ type Panel = 'observations' | 'contents' | 'work' | 'resources' | 'lecture' | `t
 export function CourseReader({ lesson, initial, onChange, onCommit, onAdvance, tablet = false, sessionTools }: { tablet?: boolean; sessionTools?: ReactNode; lesson: CourseLesson; initial: Snapshot; onChange: (state: Snapshot) => void; onCommit: (state: Snapshot) => Promise<void>; onAdvance?: () => Promise<unknown> }) {
   const revised = !!lesson.content_revision && initial.content_revision !== lesson.content_revision
   const previousCompletion = initial.previous_completion ?? (revised && initial.self_completed === true ? { revision: initial.content_revision ?? 'original', completed: true } : null)
-  const pages = useMemo(() => readingPages(lesson.lesson), [lesson.lesson])
+  const pages = useMemo(() => courseReadingPages(lesson.lesson, lesson.sourceLesson), [lesson.lesson, lesson.sourceLesson])
   const [index, setIndex] = useState(() => revised ? 0 : restoreReadingPage(pages, initial.reader_page, initial.page_index))
   const [note, setNote] = useState(typeof initial.note === 'string' ? initial.note : '')
   const [answers, setAnswers] = useState<Record<string, string>>((initial.answers as Record<string, string>) ?? {})
@@ -38,49 +38,58 @@ export function CourseReader({ lesson, initial, onChange, onCommit, onAdvance, t
   const page = pages[Math.min(index, pages.length - 1)]
   const crew = useMemo(currentCrew, [])
   const mission = tablet ? lesson.expedition : undefined
-  const sectionPages = pages.filter(p => p.section === page?.section)
+  const sectionKey = (p: ReadingPage) => p.sectionKey ?? p.section
+  const currentSection = page && sectionKey(page)
+  const sectionPages = pages.filter(p => sectionKey(p) === currentSection)
+  // Keep the guided numeric fallback alongside the authoritative two-edition bookmark.
+  const savedPageIndex = lesson.sourceLesson ? (page?.id.startsWith('src:') ? 0 : page?.sourceIndex ?? 0) : index
   const inspection = tablet && (panel === 'work' || panel === 'resources' || panel?.startsWith('theory:'))
-  const sections = [...new Set(pages.map(p => p.section))]
-  const sectionIndex = Math.max(0, sections.indexOf(page?.section))
+  const sections = [...new Map(pages.map(p => [sectionKey(p), p.section])).entries()]
+  const sectionIndex = Math.max(0, sections.findIndex(([key]) => key === currentSection))
+  const atOpening = currentSection !== undefined && sections[0]?.[0] === currentSection
+  const atEnd = pages.length > 0 && (tablet ? sectionIndex === sections.length - 1 : index >= pages.length - 1)
+  const sourceNote = page?.id.startsWith('src:') ? lesson.expeditionReading?.sourceNote ||
+    ((tablet ? sectionPages : [page]).some(p => p.markdown.includes('公开到全世界都能下载'))
+      ? '可以把作品交给同伴在本地核查，公开发布不是本课要求。' : undefined) : undefined
   const opening = mission?.brief && sectionIndex === 0 ? sectionPages[0] : undefined
   const readingSurface = useRef<HTMLElement>(null)
   const restoreKeyboardFocus = useRef(false)
   useEffect(() => {
     if (restoreKeyboardFocus.current) readingSurface.current?.focus({ preventScroll: true })
     restoreKeyboardFocus.current = false
-  }, [page?.section])
+  }, [currentSection])
   const [turnDirection, setTurnDirection] = useState(1)
   function turnSection(next: number) {
     if (next < 0 || next >= sections.length || next === sectionIndex) return
     restoreKeyboardFocus.current = document.activeElement === readingSurface.current
     setTurnDirection(next > sectionIndex ? 1 : -1)
-    setIndex(pages.findIndex(p => p.section === sections[next]))
+    setIndex(pages.findIndex(p => sectionKey(p) === sections[next][0]))
   }
-  useTabletSwipe(readingSurface, tablet && panel === null, page?.section, direction => turnSection(sectionIndex + direction))
+  useTabletSwipe(readingSurface, tablet && panel === null, currentSection, direction => turnSection(sectionIndex + direction))
   const resolve = (url: string) => assetURL(url, lesson.asset_base)
   const q3Table = '/content/assets/lightkurve-transit-detective/downloads/kepler10-q3.csv'
   const interactions = lesson.interactions ?? [], theories = lesson.theories ?? [], slides = lesson.slides ?? []
   // Promote a single authored activity into its visual task card, keeping one inline entry.
-  const primaryInteraction = mission && sections[0] === page?.section && interactions.length === 1 && (sectionPages.some(p => p.markdown.includes(`[[IDEA:${interactions[0].id}]]`) || p.markdown.includes(`[[LAB:${interactions[0].id}]]`)) || (!!mission.brief && interactions[0].id === 'workspace' && lesson.lesson.includes('[[IDEA:workspace]]'))) ? interactions[0] : undefined
-  useEffect(() => onChange({ ...initial, note, answers, frames: {}, shared_workspace: workspace, page_index: index, reader_page: page?.id, slide_index: slideIndex, self_completed: completed, previous_completion: previousCompletion, content_revision: lesson.content_revision, content_version: lesson.content_version, module_id: lesson.module_id, library_slug: lesson.course_id }), [note, answers, workspace, index, slideIndex, completed, onChange, lesson, page?.id])
+  const primaryInteraction = mission && atOpening && interactions.length === 1 && (sectionPages.some(p => p.markdown.includes(`[[IDEA:${interactions[0].id}]]`) || p.markdown.includes(`[[LAB:${interactions[0].id}]]`)) || (!!mission.brief && interactions[0].id === 'workspace' && lesson.lesson.includes('[[IDEA:workspace]]'))) ? interactions[0] : undefined
+  useEffect(() => onChange({ ...initial, note, answers, frames: {}, shared_workspace: workspace, page_index: savedPageIndex, reader_page: page?.id, slide_index: slideIndex, self_completed: completed, previous_completion: previousCompletion, content_revision: lesson.content_revision, content_version: lesson.content_version, module_id: lesson.module_id, library_slug: lesson.course_id }), [note, answers, workspace, savedPageIndex, slideIndex, completed, onChange, lesson, page?.id])
   async function commitWorkspace(next: Record<string,string>) {
     setWorkspace(next)
-    await onCommit({...initial, note, answers, frames:{}, shared_workspace:next, page_index:index, reader_page:page?.id, slide_index:slideIndex, self_completed:completed, previous_completion:previousCompletion, content_revision:lesson.content_revision, content_version:lesson.content_version, module_id:lesson.module_id, library_slug:lesson.course_id})
+    await onCommit({...initial, note, answers, frames:{}, shared_workspace:next, page_index:savedPageIndex, reader_page:page?.id, slide_index:slideIndex, self_completed:completed, previous_completion:previousCompletion, content_revision:lesson.content_revision, content_version:lesson.content_version, module_id:lesson.module_id, library_slug:lesson.course_id})
   }
   async function finishLesson() {
-    if (finishing.current) return
+    if (!atEnd || finishing.current) return
     finishing.current = true; setFinishingLesson(true); setFinishError('')
     try {
       // Persist before asking the native route to replace this WebView.
       // Repeated taps never toggle a completed lesson back to unfinished.
-      await onCommit({...initial, note, answers, frames:{}, shared_workspace:workspace, page_index:index, reader_page:page?.id, slide_index:slideIndex, self_completed:true, previous_completion:previousCompletion, content_revision:lesson.content_revision, content_version:lesson.content_version, module_id:lesson.module_id, library_slug:lesson.course_id})
+      await onCommit({...initial, note, answers, frames:{}, shared_workspace:workspace, page_index:savedPageIndex, reader_page:page?.id, slide_index:slideIndex, self_completed:true, previous_completion:previousCompletion, content_revision:lesson.content_revision, content_version:lesson.content_version, module_id:lesson.module_id, library_slug:lesson.course_id})
       setCompleted(true)
       if (continueLabel) await onAdvance!()
     } catch (error) {
       setFinishError(error instanceof Error ? error.message : '还没有进入下一步，请重试；当前内容已保留。')
     } finally { finishing.current = false; setFinishingLesson(false) }
   }
-  function markdown(value: string) {
+  function markdown(value: string, seenWorkspaces?: Set<string>) {
     // Keep source text unchanged; markers become accessible in-context entry buttons.
     const chunks = value.split(/(\[\[(?:IDEA|THEORY|ANIM|GAME|VIDEO|3D_OBJECT|LAB):[^\]]+\]\])/g)
     return chunks.map((chunk, i) => {
@@ -89,7 +98,11 @@ export function CourseReader({ lesson, initial, onChange, onCommit, onAdvance, t
         const [, kind, id] = match
         const theory = theories.find(t => t.theory_id === id || t.aliases?.includes(id)), lab = interactions.find(t => t.id === id)
         if (theory) return <button key={i} className="content-entry" onClick={() => setPanel(`theory:${id}`)}><BookOpen size={20}/><span>{theory.title}</span><span>理解概念 →</span></button>
-        if (lab) return primaryInteraction?.id === id ? null : <InteractionEntry key={i} interaction={lab} image={mission?.image} onOpen={() => setPanel(`lab:${id}`)}/>
+        if (lab) {
+          if (primaryInteraction?.id === id || (id === 'workspace' && seenWorkspaces?.has(id))) return null
+          if (id === 'workspace') seenWorkspaces?.add(id)
+          return <InteractionEntry key={i} interaction={lab} image={mission?.image} onOpen={() => setPanel(`lab:${id}`)}/>
+        }
         return <p className="muted" key={i}>{kind} · {id}：源课程未提供此资源。</p>
       }
       return <ReactMarkdown key={i} remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { trust: false, strict: false }]]} components={{
@@ -109,17 +122,18 @@ export function CourseReader({ lesson, initial, onChange, onCommit, onAdvance, t
   const activeLab = panel?.startsWith('lab:') ? interactions.find(t => t.id === panel.slice(4)) : null
   return <div className={`mobile-reader course-reader${tablet ? ' tablet-reader' : ''}${mission ? ' expedition-reader' : ''}${inspection ? ' has-inspector' : ''}`}>
     <header className="reading-heading"><button onClick={() => setPanel('contents')} aria-label="打开课文目录"><List size={20}/><span>{tablet ? '本节目录' : `${lesson.module_id} · 本节目录`}</span>{tablet && <small>阅读 {sectionIndex + 1} / {sections.length}</small>}</button>{tablet ? sessionTools : <button onClick={() => setPanel('lecture')} disabled={!slides.length}><Presentation size={17}/>讲课</button>}</header>
-    {!tablet && <div className="section-progress" aria-hidden="true">{sections.map((s, i) => <span key={s} data-active={i <= sectionIndex}/>)}</div>}
-    <article ref={readingSurface} className="reading-card" key={tablet ? page?.section : page?.id} data-turn={turnDirection} data-section={sectionIndex} aria-label={tablet ? `阅读第 ${sectionIndex + 1} 部分，共 ${sections.length} 部分` : `课文第 ${index + 1} 页`} tabIndex={0} onKeyDown={e => {
+    {!tablet && <div className="section-progress" aria-hidden="true">{sections.map(([key], i) => <span key={key} data-active={i <= sectionIndex}/>)}</div>}
+    <article ref={readingSurface} className="reading-card" key={tablet ? currentSection : page?.id} data-turn={turnDirection} data-section={sectionIndex} aria-label={tablet ? `阅读第 ${sectionIndex + 1} 部分，共 ${sections.length} 部分` : `课文第 ${index + 1} 页`} tabIndex={0} onKeyDown={e => {
       if (!tablet || panel || e.target !== e.currentTarget || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); turnSection(sectionIndex + (e.key === 'ArrowRight' ? 1 : -1)) }
     }}>
       {position && !tablet && <div className="lesson-location"><strong>{position.course}</strong><span>第 {position.number} 节，共 {position.total} 节</span>{position.stage && <span>{position.stage}</span>}</div>}
       <p className="overline">{tablet ? `本节阅读　${String(sectionIndex + 1).padStart(2, '0')} / ${String(sections.length).padStart(2, '0')}` : page?.fields ? `逐项对照 · ${page.row} / ${page.rows}` : `阅读 · ${index + 1}`}</p>
-      {mission && sections[0] === page?.section ? <MissionTaskIntro lesson={lesson} crew={crew} opening={opening && <div data-page-id={opening.id}>{markdown(opening.markdown)}</div>} entry={primaryInteraction && <InteractionEntry interaction={primaryInteraction} onOpen={() => setPanel(`lab:${primaryInteraction.id}`)}/>}/> : <h1>{page?.section ?? lesson.title}</h1>}
-      {!mission?.brief && lesson.mission_brief && (tablet ? sections[0] === page?.section : index === 0) && <aside className="mission-brief">{mission && <img src={mission.commanderImage} alt="林岚指挥官"/>}<div><strong>{lesson.mission_brief.speaker}给你的任务</strong><p>{lesson.mission_brief.message}</p></div></aside>}
-      {tablet ? <TabletSection pages={opening ? sectionPages.slice(1) : sectionPages} render={markdown}/> : page?.fields ? <dl className="comparison-card">{page.fields.map((field, i) => <div key={i}><dt>{markdown(field.label)}</dt><dd>{markdown(field.value || '—')}</dd></div>)}</dl> : <div className="reading-prose">{page ? markdown(page.markdown) : <p>本节暂未提供正文，可先查看作业与学习资料。</p>}</div>}
-      {pages.length > 0 && (tablet ? page?.section === pages.at(-1)?.section : index >= pages.length - 1) && <>
+      {mission && atOpening ? <MissionTaskIntro lesson={lesson} crew={crew} opening={opening && <div data-page-id={opening.id}>{markdown(opening.markdown)}</div>} entry={primaryInteraction && <InteractionEntry interaction={primaryInteraction} onOpen={() => setPanel(`lab:${primaryInteraction.id}`)}/>}/> : <h1>{page?.section ?? lesson.title}</h1>}
+      {!mission?.brief && lesson.mission_brief && (tablet ? atOpening : index === 0) && <aside className="mission-brief">{mission && <img src={mission.commanderImage} alt="林岚指挥官"/>}<div><strong>{lesson.mission_brief.speaker}给你的任务</strong><p>{lesson.mission_brief.message}</p></div></aside>}
+      {page?.id.startsWith('src:') && (sourceNote ? <aside className="mission-brief" aria-label="原教材阅读说明"><div><strong>本次任务与教材示例</strong><p>{sourceNote}</p></div></aside> : <p className="overline">完整课文</p>)}
+      {tablet ? <TabletSection pages={opening ? sectionPages.slice(1) : sectionPages} render={markdown} dedupeWorkspace={!!lesson.sourceLesson}/> : page?.fields ? <dl className="comparison-card">{page.fields.map((field, i) => <div key={i}><dt>{markdown(field.label)}</dt><dd>{markdown(field.value || '—')}</dd></div>)}</dl> : <div className="reading-prose">{page ? markdown(page.markdown) : <p>本节暂未提供正文，可先查看作业与学习资料。</p>}</div>}
+      {atEnd && <>
         <button className="wide-button" data-testid="finish-lesson" disabled={finishingLesson || (completed && !continueLabel)} onClick={() => void finishLesson()}><CheckCircle size={18}/>{finishingLesson ? '正在完成…' : continueLabel ?? (completed ? '本节已读完' : '完成本节阅读')}</button>
         {finishError && <p role="alert">{finishError}</p>}
       </>}
@@ -127,7 +141,7 @@ export function CourseReader({ lesson, initial, onChange, onCommit, onAdvance, t
     <div className="reader-controls">{tablet ? <>
       <nav className="tablet-page-control" aria-label="阅读翻页">
         <button aria-label="上一页" disabled={sectionIndex === 0} onClick={() => turnSection(sectionIndex - 1)}><ChevronLeft size={21}/></button>
-        <div className="page-position"><span aria-live="polite" aria-atomic="true">本节阅读 {sectionIndex + 1} / {sections.length}</span><div className="page-dots" aria-hidden="true">{sections.map((s, i) => <i key={s} data-current={i === sectionIndex}/>)}</div></div>
+        <div className="page-position"><span aria-live="polite" aria-atomic="true">本节阅读 {sectionIndex + 1} / {sections.length}</span><div className="page-dots" aria-hidden="true">{sections.map(([key], i) => <i key={key} data-current={i === sectionIndex}/>)}</div></div>
         <button aria-label="下一页" disabled={sectionIndex >= sections.length - 1} onClick={() => turnSection(sectionIndex + 1)}><ChevronRight size={21}/></button>
       </nav>
       <span className="swipe-hint">左右轻扫翻页</span>
@@ -137,7 +151,7 @@ export function CourseReader({ lesson, initial, onChange, onCommit, onAdvance, t
       </div>
     </> : <><Pager index={Math.max(0, Math.min(index, pages.length - 1))} count={Math.max(1, pages.length)} onChange={setIndex}/><div className="reader-actions"><button onClick={() => setPanel('work')}><NotebookPen size={18}/>练习与笔记</button><button onClick={() => setPanel('resources')}><Play size={18}/>动画与互动</button></div></>}</div>
     {panel === 'observations' && <Sheet title="Q3 观测表" onClose={() => setPanel(null)}><Q3Observations url={q3Table} onNote={() => { setWorkView('note'); setPanel('work') }}/></Sheet>}
-    {panel === 'contents' && <Sheet title="本节阅读路径" onClose={() => setPanel(null)}>{position && <p className="lesson-location">{position.course} · 第 {position.number} / {position.total} 节 · {position.stage}</p>}<p>{lesson.core_question}</p>{lesson.learning_output && <p><strong>本节要留下什么</strong>　{lesson.learning_output}</p>}<div className="contents-list">{sections.map((s, i) => <button key={s} aria-label={`阅读部分 ${i + 1}：${s}`} onClick={() => { if (tablet) turnSection(i); else setIndex(pages.findIndex(p => p.section === s)); setPanel(null) }}><span>{i + 1}</span><strong>{s}</strong></button>)}</div></Sheet>}
+    {panel === 'contents' && <Sheet title="本节阅读路径" onClose={() => setPanel(null)}>{position && <p className="lesson-location">{position.course} · 第 {position.number} / {position.total} 节 · {position.stage}</p>}<p>{lesson.core_question}</p>{lesson.learning_output && <p><strong>本节要留下什么</strong>　{lesson.learning_output}</p>}<div className="contents-list">{sections.map(([key, s], i) => <button key={key} aria-label={`阅读部分 ${i + 1}：${s}`} onClick={() => { if (tablet) turnSection(i); else setIndex(pages.findIndex(p => sectionKey(p) === key)); setPanel(null) }}><span>{i + 1}</span><strong>{s}</strong></button>)}</div></Sheet>}
     {panel === 'work' && <Sheet docked={tablet} title="练习与笔记" onClose={() => setPanel(null)} footer={<label className="work-selector">选择练习内容<select aria-label="选择练习内容" value={workView} onChange={e=>setWorkView(e.target.value)}><option value="note">我的笔记与作业说明</option>{lesson.content_history && <option value="history">修订前的学习记录</option>}{lesson.assignment && <option value="assignment">阅读作业要求</option>}{(lesson.response_prompts ?? []).map((p,i)=><option value={'prompt:'+i} key={'p'+i}>{p.title}</option>)}{(lesson.assessments ?? []).filter(a=>a.questions.length).map(a=><option key={a.id} value={'assessment:'+a.id}>{a.title}</option>)}{interactions.filter(i=>i.exercises.length).map(i=><option key={i.id} value={'exercise:'+i.id}>{i.title}</option>)}</select></label>}>
       {!tablet && <p className="muted">答案和笔记保存在本机，可导出。本机练习和读完标记不代表正式评分。</p>}
       {workView === "assignment" && <DocumentPages text={lesson.assignment} render={markdown}/>}
@@ -189,7 +203,9 @@ function InteractionEntry({ interaction, image, onOpen }: { interaction: Interac
   </button>
 }
 
-function TabletSection({ pages, render }: { pages: ReturnType<typeof readingPages>; render: (s: string) => React.ReactNode }) {
+function TabletSection({ pages, render: renderMarkdown, dedupeWorkspace }: { pages: ReadingPage[]; render: (s: string, seenWorkspaces?: Set<string>) => React.ReactNode; dedupeWorkspace?: boolean }) {
+  const seenWorkspaces = dedupeWorkspace ? new Set<string>() : undefined
+  const render = (text: string) => renderMarkdown(text, seenWorkspaces)
   const blocks: typeof pages[] = []
   for (const p of pages) {
     const last = blocks.at(-1)

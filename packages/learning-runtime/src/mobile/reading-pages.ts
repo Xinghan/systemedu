@@ -4,7 +4,7 @@ import remarkGfm from "remark-gfm"
 import remarkMath from "remark-math"
 import type { RootContent } from "mdast"
 
-export type ReadingPage = { id: string; section: string; markdown: string; sourceIndex: number; fields?: { label: string; value: string }[]; row?: number; rows?: number }
+export type ReadingPage = { id: string; section: string; sectionKey?: string; markdown: string; sourceIndex: number; fields?: { label: string; value: string }[]; row?: number; rows?: number }
 
 /** Prefer a stable paragraph bookmark; older records contain only a source page index. */
 export function restoreReadingPage(pages: ReadingPage[], pageId: unknown, pageIndex: unknown = 0): number {
@@ -12,8 +12,28 @@ export function restoreReadingPage(pages: ReadingPage[], pageId: unknown, pageIn
   if (bookmarked >= 0) return bookmarked
   const saved = Number(pageIndex)
   const sourceIndex = Number.isFinite(saved) ? Math.max(0, Math.floor(saved)) : 0
-  const next = pages.findIndex(page => page.sourceIndex >= sourceIndex)
-  return next >= 0 ? next : Math.max(0, pages.length - 1)
+  // A legacy number always identifies the guided text. Source paragraphs have
+  // their own numeric offsets and are restored exclusively by their src: IDs.
+  const legacy = (page: ReadingPage) => !page.id.startsWith('src:')
+  const next = pages.findIndex(page => legacy(page) && page.sourceIndex >= sourceIndex)
+  if (next >= 0) return next
+  for (let i = pages.length - 1; i >= 0; i--) if (legacy(pages[i])) return i
+  return 0
+}
+
+/** Preserve both editions' syntax trees: never concatenate Markdown documents,
+ * which would change bookmark IDs and mix reference definitions across editions. */
+export function courseReadingPages(lessonText: string, sourceLesson?: string): ReadingPage[] {
+  const guided = readingPages(lessonText)
+  if (!sourceLesson) return guided
+  const first = guided[0], original = readingPages(sourceLesson)
+  if (!first || !original.length) return guided
+  const sectionId = (page: ReadingPage) => page.id.split('-')[0]
+  return [
+    { ...first, sectionKey: 'guided:opening' },
+    ...original.map(page => ({ ...page, id: 'src:' + page.id, sectionKey: 'src:' + sectionId(page) })),
+    ...guided.slice(1).map(page => ({ ...page, sectionKey: 'guided:' + sectionId(page) })),
+  ]
 }
 
 /** Paginate syntax nodes, never split Markdown with a character-count/line regex. */

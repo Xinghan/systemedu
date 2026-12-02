@@ -84,6 +84,67 @@ final class TabletMissionTests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 15))
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: start)], timeout: 20), .completed)
     }
+    @MainActor func testMarsSourceTextIsTheNextPageAndOriginalBookmarkSurvivesReturn() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = navigationApp("mars-brief")
+        enter(app, project: "mars-rover")
+        app.buttons["expedition-continue"].tap()
+        let web = app.webViews.firstMatch
+        let opening = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "载着车的探测器")).firstMatch
+        let original = web.staticTexts["改变制动时机，观察下降、重试并比较两次着陆。"]
+        let artifact = web.staticTexts["自己的着陆轨迹与对比记录"]
+        let finish = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "完成本节")).firstMatch
+        XCTAssertTrue(opening.waitForExistence(timeout: 20))
+        XCTAssertFalse(original.exists)
+        let next = web.buttons["下一页"]
+        XCTAssertTrue(next.isHittable); next.tap()
+        XCTAssertTrue(original.waitForExistence(timeout: 10), "Next must read the original material inline, without opening a resource")
+        XCTAssertFalse(finish.exists)
+        capture("mars-inline-source-next-page")
+        let contents = web.buttons["打开课文目录"]
+        contents.tap()
+        let sourceSection = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "阅读部分 ", "我的作品")).firstMatch
+        XCTAssertTrue(sourceSection.waitForExistence(timeout: 10))
+        for _ in 0..<4 where !sourceSection.isHittable { web.swipeUp() }
+        XCTAssertTrue(sourceSection.isHittable); sourceSection.tap()
+        XCTAssertTrue(artifact.waitForExistence(timeout: 10))
+        XCTAssertFalse(finish.exists, "Finishing the old text must not skip the rest of this lesson")
+        capture("mars-inline-source-contents")
+        // Leaving the WebView destroys its React state: the resume must come from the saved B route bookmark.
+        app.buttons["ipad-lesson-back"].tap()
+        let resume = app.buttons["expedition-continue"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 15)); resume.tap()
+        XCTAssertTrue(artifact.waitForExistence(timeout: 20), "The same original section must be restored")
+        XCTAssertFalse(opening.exists)
+        capture("mars-inline-source-restored")
+        web.buttons["上一页"].tap()
+        XCTAssertTrue(original.waitForExistence(timeout: 10))
+        web.buttons["上一页"].tap()
+        XCTAssertTrue(opening.waitForExistence(timeout: 10))
+    }
+    @MainActor func testMarsFourWheelProgrammingShowsOriginalCodeInMainReader() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = navigationApp("open-catalog")
+        enter(app, project: "mars-rover")
+        let chapter = app.buttons["expedition-preview-autonomy"]
+        for _ in 0..<14 where !chapter.isHittable { app.swipeUp() }
+        XCTAssertTrue(chapter.isHittable); chapter.tap()
+        let web = app.webViews.firstMatch
+        let contents = web.buttons["打开课文目录"]
+        XCTAssertTrue(contents.waitForExistence(timeout: 20)); contents.tap()
+        let codeSection = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "阅读部分 ", "照着骨架填函数")).firstMatch
+        XCTAssertTrue(codeSection.waitForExistence(timeout: 10))
+        for _ in 0..<8 where !codeSection.isHittable { web.swipeUp() }
+        XCTAssertTrue(codeSection.isHittable); codeSection.tap()
+        let firstLine = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "from gpiozero import Motor")).firstMatch
+        let lastFunction = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "def right_turn()")).firstMatch
+        XCTAssertTrue(firstLine.waitForExistence(timeout: 12), "The original four-wheel program must be readable without opening an attachment")
+        XCTAssertTrue(lastFunction.exists, "Keep the three student implementation exercises at the end of the code")
+        // Scroll the article a little to bring the code itself into view, rather than photographing the chapter title.
+        web.coordinate(withNormalizedOffset: CGVector(dx: 0.30, dy: 0.62))
+            .press(forDuration: 0.1, thenDragTo: web.coordinate(withNormalizedOffset: CGVector(dx: 0.30, dy: 0.43)))
+        capture("mars-four-wheel-original-code")
+    }
     @MainActor func testMarsLandingLabRendersBrakesAndRestoresTouchdown() {
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = navigationApp("mars-brief")
