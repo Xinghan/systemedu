@@ -65,13 +65,33 @@ final class TabletMissionTests: XCTestCase {
         if film.waitForExistence(timeout: 2) { film.tap() }
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15))
     }
+    @MainActor func testMarsLessonStartsWithTheRoverBeforeTheChecklist() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = navigationApp("mars-brief")
+        enter(app, project: "mars-rover")
+        app.buttons["expedition-continue"].tap()
+        let web = app.webViews.firstMatch
+        let opening = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "载着车的探测器")).firstMatch
+        XCTAssertTrue(opening.waitForExistence(timeout: 20))
+        XCTAssertTrue(opening.isHittable, "The actual lesson context should be immediately visible")
+        XCTAssertTrue(web.staticTexts["先动手"].exists)
+        XCTAssertFalse(web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "完成这几个课节后")).firstMatch.exists)
+        capture("mars-first-reading-context")
+        let activity = web.buttons["进入实验：把探测器稳稳送下去"]
+        XCTAssertTrue(activity.exists)
+        activity.tap()
+        let start = web.buttons["开始下降"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: start)], timeout: 20), .completed)
+    }
     @MainActor func testMarsLandingLabRendersBrakesAndRestoresTouchdown() {
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = navigationApp("mars-brief")
         enter(app, project: "mars-rover")
         app.buttons["expedition-continue"].tap()
         let web = app.webViews.firstMatch
-        let entry = web.buttons["进入实验：把探测器稳稳送下去"]
+        // The reading card has its own direct entry. This test follows the activity panel.
+        let entry = web.otherElements.matching(NSPredicate(format: "label BEGINSWITH %@", "本节活动")).firstMatch.buttons["进入实验：把探测器稳稳送下去"]
         let activities = web.buttons["动画与互动"]
         XCTAssertTrue(activities.waitForExistence(timeout: 20))
         activities.tap()

@@ -87,9 +87,14 @@ def chapter_readings(source, chapter):
     if pack['chapterId'] != chapter['id'] or list(rows) != chapter['refs']:
         raise ValueError(f"Reading pack does not match chapter order: {name}")
     for ref, row in rows.items():
-        if (not {'lesson', 'assignment'} <= set(row) <= {'lesson', 'assignment', 'concepts'} or
+        if (not {'lesson', 'assignment'} <= set(row) <= {'lesson', 'assignment', 'concepts', 'brief'} or
                 not all(isinstance(row[x], str) and row[x].strip() for x in ('lesson','assignment'))):
             raise ValueError(f"Incomplete expedition reading: {ref}")
+        if 'learnerChecks' in chapter or 'brief' in row:
+            brief = row.get('brief', {})
+            if (set(brief) != {'firstMove', 'result'} or
+                    not all(isinstance(v, str) and v.strip() for v in brief.values())):
+                raise ValueError(f"Missing lesson action or self-check: {ref}")
         for card in row.get('concepts', {}).values():
             if set(card) != {'title','K1','K3'} or not all(isinstance(s, str) and s.strip() for s in card.values()):
                 raise ValueError(f"Incomplete expedition concept: {ref}")
@@ -117,6 +122,13 @@ def export_expedition(repo, out, mission, asset):
     images = set()
     for chapter in story['chapters']:
         asset(chapter['image']); images.add(chapter['image'])
+        # Student-facing wording can change; historical check indices and evidence IDs cannot.
+        if 'learnerChecks' in chapter:
+            checks = chapter['learnerChecks']
+            if (not isinstance(checks, list) or len(checks) != len(chapter['delivery']['checks']) or
+                    not all(isinstance(v, str) and v.strip() for v in checks)):
+                raise ValueError(f"Unmapped student checks: {chapter['id']}")
+            chapter['delivery']['checks'] = checks
         if not chapter['delivery']['evidence'] or not chapter['delivery']['checks']:
             raise ValueError('Every chapter must produce a checkable work product')
     if len(images) != len(story['chapters']):

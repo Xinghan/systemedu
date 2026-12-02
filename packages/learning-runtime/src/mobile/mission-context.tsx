@@ -13,9 +13,22 @@ export function currentCrew(): CrewIdentity | undefined {
 export function CrewPortrait({crew, size = 'normal'}: {crew?: CrewIdentity; size?: 'normal' | 'small'}) {
   return crew ? <img className={'mission-crew-portrait '+size} src={crew.avatar} alt={`${crew.name}的卡通形象`}/> : <UserRound size={30}/>
 }
-export function MissionTaskIntro({lesson, crew, entry}: {lesson: CourseLesson; crew?: CrewIdentity; entry?: ReactNode}) {
+export function MissionTaskIntro({lesson, crew, entry, opening}: {lesson: CourseLesson; crew?: CrewIdentity; entry?: ReactNode; opening?: ReactNode}) {
   const mission = lesson.expedition
   if (!mission) return null
+  if (mission.brief) return <section className="mission-task-intro mission-scoped-intro" aria-label="本节任务说明">
+    <div className="mission-scene"><img src={mission.image} alt=""/><div>
+      <span>{mission.projectTitle} · 第 {mission.projectStage ?? mission.chapterNumber} 阶段 · {mission.chapterTitle} · 本章第 {mission.step} / {mission.total} 节</span>
+      <h1>{lesson.title}</h1>{opening}
+    </div></div>
+    <div className="mission-practice"><div><strong>先动手</strong><p>{mission.brief.firstMove}</p></div>
+      <div><strong>这节做到什么程度？</strong><p>{mission.brief.result}</p></div></div>
+    {entry && <div className="mission-intro-entry">{entry}</div>}
+    {mission.entryChecks && <details className="mission-entry-checks"><summary>阶段结束时再核对：《{mission.outcome}》</summary>
+      <p>{mission.arrival}</p><p><strong>完成这几个课节后，再用自己的作品逐项检查：</strong></p>
+      <ul>{mission.entryChecks.map(check => <li key={check}>{check}</li>)}</ul>
+    </details>}
+  </section>
   const icons = mission.chapterId === 'first-contact' ? [Focus, ScanLine, Camera] : [Focus, ScanLine, PackageCheck]
   return <section className="mission-task-intro" aria-label="本节任务说明">
     <div className="mission-scene"><img src={mission.image} alt={`${mission.chapterTitle}的任务场景`}/><div><span>{mission.projectTitle && `${mission.projectTitle} · `}第 {mission.projectStage ?? mission.chapterNumber} 阶段 · {mission.chapterTitle}</span><h1>{lesson.title}</h1><p>{lesson.core_question || mission.arrival}</p></div></div>

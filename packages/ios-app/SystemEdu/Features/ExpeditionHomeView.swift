@@ -21,7 +21,7 @@ struct ExpeditionHomeView: View {
                         Text("当前任务 · 第 \(current + 1) 阶段").font(.caption.bold()).foregroundStyle(Color.expeditionGold)
                         Label(chapter.title, systemImage: "map").font(.title2.bold())
                             .accessibilityIdentifier("expedition-project-brief")
-                        Text(brief.why)
+                        Text(chapter.arrival)
                         Text("本阶段作品：" + chapter.delivery.title).font(.subheadline)
                         Text("现在先做：" + brief.start).font(.headline)
                         Button(action: onContinue) {
@@ -46,7 +46,7 @@ struct ExpeditionHomeView: View {
                 }
                 if chapter.showChecksAtEntry == true {
                     VStack(alignment: .leading, spacing: 10) {
-                        Label("本章怎样算完成？", systemImage: "checklist").font(.headline)
+                        Label("做完这章的课，再用作品检查这些事", systemImage: "checklist").font(.headline)
                             .accessibilityIdentifier("expedition-entry-rubric")
                         ForEach(chapter.delivery.checks, id: \.self) { check in
                             Label(check, systemImage: "circle").labelStyle(.titleAndIcon)

@@ -42,6 +42,7 @@ export function CourseReader({ lesson, initial, onChange, onCommit, onAdvance, t
   const inspection = tablet && (panel === 'work' || panel === 'resources' || panel?.startsWith('theory:'))
   const sections = [...new Set(pages.map(p => p.section))]
   const sectionIndex = Math.max(0, sections.indexOf(page?.section))
+  const opening = mission?.brief && sectionIndex === 0 ? sectionPages[0] : undefined
   const readingSurface = useRef<HTMLElement>(null)
   const restoreKeyboardFocus = useRef(false)
   useEffect(() => {
@@ -60,7 +61,7 @@ export function CourseReader({ lesson, initial, onChange, onCommit, onAdvance, t
   const q3Table = '/content/assets/lightkurve-transit-detective/downloads/kepler10-q3.csv'
   const interactions = lesson.interactions ?? [], theories = lesson.theories ?? [], slides = lesson.slides ?? []
   // Promote a single authored activity into its visual task card, keeping one inline entry.
-  const primaryInteraction = mission && sections[0] === page?.section && interactions.length === 1 && sectionPages.some(p => p.markdown.includes(`[[IDEA:${interactions[0].id}]]`) || p.markdown.includes(`[[LAB:${interactions[0].id}]]`)) ? interactions[0] : undefined
+  const primaryInteraction = mission && sections[0] === page?.section && interactions.length === 1 && (sectionPages.some(p => p.markdown.includes(`[[IDEA:${interactions[0].id}]]`) || p.markdown.includes(`[[LAB:${interactions[0].id}]]`)) || (!!mission.brief && interactions[0].id === 'workspace' && lesson.lesson.includes('[[IDEA:workspace]]'))) ? interactions[0] : undefined
   useEffect(() => onChange({ ...initial, note, answers, frames: {}, shared_workspace: workspace, page_index: index, reader_page: page?.id, slide_index: slideIndex, self_completed: completed, previous_completion: previousCompletion, content_revision: lesson.content_revision, content_version: lesson.content_version, module_id: lesson.module_id, library_slug: lesson.course_id }), [note, answers, workspace, index, slideIndex, completed, onChange, lesson, page?.id])
   async function commitWorkspace(next: Record<string,string>) {
     setWorkspace(next)
@@ -115,9 +116,9 @@ export function CourseReader({ lesson, initial, onChange, onCommit, onAdvance, t
     }}>
       {position && !tablet && <div className="lesson-location"><strong>{position.course}</strong><span>第 {position.number} 节，共 {position.total} 节</span>{position.stage && <span>{position.stage}</span>}</div>}
       <p className="overline">{tablet ? `本节阅读　${String(sectionIndex + 1).padStart(2, '0')} / ${String(sections.length).padStart(2, '0')}` : page?.fields ? `逐项对照 · ${page.row} / ${page.rows}` : `阅读 · ${index + 1}`}</p>
-      {mission && sections[0] === page?.section ? <MissionTaskIntro lesson={lesson} crew={crew} entry={primaryInteraction && <InteractionEntry interaction={primaryInteraction} onOpen={() => setPanel(`lab:${primaryInteraction.id}`)}/>}/> : <h1>{page?.section ?? lesson.title}</h1>}
-      {lesson.mission_brief && (tablet ? sections[0] === page?.section : index === 0) && <aside className="mission-brief">{mission && <img src={mission.commanderImage} alt="林岚指挥官"/>}<div><strong>{lesson.mission_brief.speaker}给你的任务</strong><p>{lesson.mission_brief.message}</p></div></aside>}
-      {tablet ? <TabletSection pages={sectionPages} render={markdown}/> : page?.fields ? <dl className="comparison-card">{page.fields.map((field, i) => <div key={i}><dt>{markdown(field.label)}</dt><dd>{markdown(field.value || '—')}</dd></div>)}</dl> : <div className="reading-prose">{page ? markdown(page.markdown) : <p>本节暂未提供正文，可先查看作业与学习资料。</p>}</div>}
+      {mission && sections[0] === page?.section ? <MissionTaskIntro lesson={lesson} crew={crew} opening={opening && <div data-page-id={opening.id}>{markdown(opening.markdown)}</div>} entry={primaryInteraction && <InteractionEntry interaction={primaryInteraction} onOpen={() => setPanel(`lab:${primaryInteraction.id}`)}/>}/> : <h1>{page?.section ?? lesson.title}</h1>}
+      {!mission?.brief && lesson.mission_brief && (tablet ? sections[0] === page?.section : index === 0) && <aside className="mission-brief">{mission && <img src={mission.commanderImage} alt="林岚指挥官"/>}<div><strong>{lesson.mission_brief.speaker}给你的任务</strong><p>{lesson.mission_brief.message}</p></div></aside>}
+      {tablet ? <TabletSection pages={opening ? sectionPages.slice(1) : sectionPages} render={markdown}/> : page?.fields ? <dl className="comparison-card">{page.fields.map((field, i) => <div key={i}><dt>{markdown(field.label)}</dt><dd>{markdown(field.value || '—')}</dd></div>)}</dl> : <div className="reading-prose">{page ? markdown(page.markdown) : <p>本节暂未提供正文，可先查看作业与学习资料。</p>}</div>}
       {pages.length > 0 && (tablet ? page?.section === pages.at(-1)?.section : index >= pages.length - 1) && <>
         <button className="wide-button" data-testid="finish-lesson" disabled={finishingLesson || (completed && !continueLabel)} onClick={() => void finishLesson()}><CheckCircle size={18}/>{finishingLesson ? '正在完成…' : continueLabel ?? (completed ? '本节已读完' : '完成本节阅读')}</button>
         {finishError && <p role="alert">{finishError}</p>}

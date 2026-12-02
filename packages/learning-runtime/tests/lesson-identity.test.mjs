@@ -7,26 +7,60 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 
 const temporary = mkdtempSync(path.join(tmpdir(), 'lesson-identity-'))
-let renderIntro, readingPages, selectCourseReading
+let renderIntro, renderReader, readingPages, selectCourseReading
 try {
   await build({ stdin: { contents: `
     import { createElement } from 'react';
     import { renderToStaticMarkup } from 'react-dom/server';
     import { MissionTaskIntro } from './src/mobile/mission-context';
+    import { CourseReader } from './src/mobile/course-reader';
+    export function renderReader(lesson) {
+      return renderToStaticMarkup(createElement(CourseReader,{lesson,initial:{},tablet:true,onChange:()=>{},onCommit:async()=>{}}))
+    }
     export { readingPages } from './src/mobile/reading-pages';
     export { selectCourseReading } from './src/content';
     export function renderIntro(lesson) { return renderToStaticMarkup(createElement(MissionTaskIntro, { lesson })); }
-  `, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, jsx: 'automatic', platform: 'node', format: 'cjs', outfile: path.join(temporary, 'render.cjs') })
-  ;({ renderIntro, readingPages, selectCourseReading } = createRequire(import.meta.url)(path.join(temporary, 'render.cjs')))
+  `, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, loader:{'.css':'empty'}, jsx: 'automatic', platform: 'node', format: 'cjs', outfile: path.join(temporary, 'render.cjs') })
+  ;({ renderIntro, renderReader, readingPages, selectCourseReading } = createRequire(import.meta.url)(path.join(temporary, 'render.cjs')))
 } finally { rmSync(temporary, { recursive: true, force: true }) }
 
-const read = relative => JSON.parse(readFileSync(path.join('dist', relative), 'utf8'))
+const read = relative => JSON.parse(readFileSync(path.join(process.env.SYSTEMEDU_TEST_RUNTIME || 'dist', relative), 'utf8'))
 const catalog = read('content/catalog.json')
 const story = read('content/missions/space-expedition.json')
 const mission = read('content/missions/space.json')
 const nodes = [...mission.micro, ...mission.nodes, ...mission.research]
 const lessons = new Map(catalog.courses.flatMap(c => c.modules.map(n => [n.id, read(n.path)])))
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#x27;')
+
+test('all 87 Mars classrooms teach their own task before any stage checklist', () => {
+  const intros = new Set()
+  globalThis.window = {}
+  globalThis.location = new URL('https://classroom.test/')
+  try {
+    for (const chapter of story.chapters.filter(c => c.readingPack)) {
+      for (const ref of chapter.refs) {
+        const base = lessons.get(nodes.find(n => n.ref === ref).activityId)
+        const lesson = selectCourseReading(base,true)
+        assert.ok(!base.expedition.brief, ref)
+        const html = renderReader(lesson)
+        const first = readingPages(lesson.lesson)[0]
+        assert.ok(!first.fields && !/^(?:[>#|\-]|\[\[|Module:)/.test(first.markdown),ref)
+        const bookmark = 'data-page-id="' + first.id + '"'
+        const intro = html.indexOf(bookmark)
+        const action = html.indexOf(escape(lesson.expedition.brief.firstMove))
+        const result = html.indexOf(escape(lesson.expedition.brief.result))
+        const checks = html.indexOf('<details class="mission-entry-checks">')
+        const context = html.indexOf(escape(chapter.arrival),checks)
+        assert.ok(intro >= 0 && intro < action && action < result && result < checks && checks < context,ref)
+        assert.ok(chapter.delivery.checks.every(s => html.indexOf(escape(s),context) > context),ref)
+        assert.equal(html.split(bookmark).length,2,ref + ': opening rendered once')
+        assert.ok(!intros.has(first.markdown),ref + ': duplicate opening')
+        intros.add(first.markdown)
+      }
+    }
+  } finally { delete globalThis.window; delete globalThis.location }
+  assert.equal(intros.size,87)
+})
 
 test('a B entry opts into new text, work and opening checks without changing standalone A or progress keys', () => {
   const base = {title:'甲', course_id:'old-course', module_id:'M01', content_version:'1', lesson:'原正文', assignment:'原作业',
